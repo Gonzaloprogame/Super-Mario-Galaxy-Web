@@ -339,6 +339,23 @@ Se guardan en el almacenamiento del navegador para esa página. Si borras los da
 
 ---
 
+## 🆕 En camino a la 1.0.0 (en la rama, aún sin publicar)
+
+Bloques 26 y 27 de `docs/PROGRESO_AUTONOMO.md`:
+
+- 🌍 **La página en seis idiomas:** español, English, português, français, italiano y deutsch. Sigue el idioma del
+  navegador, se cambia con los botones de arriba y se recuerda. El idioma del juego se elige aparte, como antes.
+- ✨ **Una interfaz con más vida:** estrellas que titilan (se paran mientras juegas), tarjetas que aparecen al cargar y
+  botones que responden. Respeta la opción del sistema de reducir el movimiento.
+- 🚨 **Aviso de errores en tiempo real:** si mientras juegas el motor informa de un problema (el juego se para, el
+  hilo no responde, un error del renderizador), sale un aviso sobre la pantalla con un informe para copiar o para
+  abrir un issue en GitHub ya relleno. No gasta nada mientras todo va bien (no hay temporizadores) y nunca envía nada
+  por su cuenta. Se puede apagar en «Opciones».
+- 🧰 **Herramientas de la comunidad:** [`docs/HERRAMIENTAS_WII.md`](docs/HERRAMIENTAS_WII.md), una lista comprobada de
+  repositorios para Wii, GameCube y Galaxy, con su licencia y para qué sirve cada uno.
+- ⚡ **Rendimiento:** el juego ya no espera a que cada fotograma se envíe a la GPU, solo a que se lea. En el entorno
+  de pruebas no se nota (allí la GPU emulada es el límite); ayuda en equipos donde el render espera al juego.
+
 ## 🆕 Novedades de la 1.0.0-rc.3
 
 Bloque 25 de `docs/PROGRESO_AUTONOMO.md`:
@@ -528,6 +545,7 @@ Versiones y dependencias en [`docs/ENTORNO.md`](docs/ENTORNO.md).
 | [`docs/ENTORNO.md`](docs/ENTORNO.md) | Herramientas e instalación |
 | [`docs/HOJA_DE_RUTA.md`](docs/HOJA_DE_RUTA.md) | Hitos y próximos pasos (el hito 7, por partes) |
 | [`docs/PRUEBA_DE_PARTIDA.md`](docs/PRUEBA_DE_PARTIDA.md) | Lista para una partida real: lo que falta para la 1.0.0 |
+| [`docs/HERRAMIENTAS_WII.md`](docs/HERRAMIENTAS_WII.md) | Herramientas de la comunidad para Wii y Galaxy, comprobadas |
 | [`docs/PROGRESO_AUTONOMO.md`](docs/PROGRESO_AUTONOMO.md) | El registro de trabajo, por bloques, con cada medida y prueba |
 | [`tools/perf/LEEME.md`](tools/perf/LEEME.md) | Cómo perfilar el motor |
 | [`docs/DIRECTO.md`](docs/DIRECTO.md) | El panel para directos y la terminal en vivo |

@@ -169,6 +169,7 @@
     .fps-graph { width: 44px; height: 20px; }
   }
   #screen-card:fullscreen #fps { top: 16px; right: 16px; }
+  #screen-card:fullscreen #report { left: 16px; bottom: 16px; }
   #screen-card:fullscreen { background: #000; padding: 0; border: 0; border-radius: 0; display: flex;
                             flex-direction: column; justify-content: center; }
   #screen-card:fullscreen .frame { padding: 0; background: none; }
@@ -215,6 +216,72 @@
          margin: 10px 0 0; border: 1px solid var(--border); }
   .log-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
   #copy-log { padding: 7px 12px; border-radius: 10px; font-size: .88rem; }
+
+  /* Motion (cheap: transform and opacity only, once at load; the stars' twinkle pauses while the game runs, so the
+     page spends nothing on it then) */
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      radial-gradient(1.5px 1.5px at 28% 26%, #fff, transparent), radial-gradient(1px 1px at 64% 82%, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 82% 24%, #ffe9a8, transparent), radial-gradient(1px 1px at 46% 8%, #cfd6ff, transparent),
+      radial-gradient(1.5px 1.5px at 8% 72%, #fff, transparent), radial-gradient(1px 1px at 96% 90%, #e7d6ff, transparent);
+    animation: twinkle 4.5s ease-in-out infinite alternate;
+  }
+  @keyframes twinkle { from { opacity: .15; } to { opacity: .8; } }
+  body[data-state=running]::after { animation-play-state: paused; }
+  .card, #status, header { animation: rise .55s cubic-bezier(.2, .7, .2, 1) both; }
+  main > .card:nth-of-type(2) { animation-delay: .08s; }
+  main > .card:nth-of-type(3) { animation-delay: .16s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  .banner { transition: transform .4s ease, box-shadow .4s ease; }
+  .banner:hover { transform: translateY(-2px) scale(1.01); box-shadow: 0 18px 50px rgba(176, 107, 255, .35); }
+  .badge { background-size: 200% 100%; background-image: linear-gradient(90deg, var(--gold), #ffb36b, var(--gold));
+           animation: shine 6s linear infinite; }
+  @keyframes shine { to { background-position: -200% 0; } }
+  body[data-state=running] .badge { animation-play-state: paused; }
+  button { transition: transform .15s ease, box-shadow .2s ease, background .2s ease, filter .2s ease; }
+  button:not(:disabled):hover { transform: translateY(-1px); }
+  button:not(:disabled):active { transform: translateY(1px); }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .card { transition: border-color .25s ease, box-shadow .25s ease; }
+  .card:hover { border-color: rgba(140, 160, 255, .32); }
+  #status { transition: border-color .3s ease, color .3s ease; }
+  @media (prefers-reduced-motion: reduce) {
+    body::after, .card, #status, header, .badge { animation: none; }
+    button, .banner { transition: none; }
+  }
+
+  /* The page's language: pills in the header */
+  .langs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+  .langs button { padding: 4px 11px; border-radius: 999px; font-size: .8rem; font-weight: 600; color: var(--muted);
+                  background: rgba(255, 255, 255, .05); border: 1px solid var(--border); }
+  .langs button[aria-pressed=true] { color: #1a1030; border-color: transparent;
+                                     background: linear-gradient(135deg, var(--gold), #ffb36b); }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; margin: 14px 0 0; cursor: pointer; }
+  .check input { margin-top: 4px; accent-color: var(--accent); }
+  .check small { display: block; font-weight: 400; color: var(--muted); font-size: .82rem; }
+
+  /* The live error report (web/shell/report.js): a toast over the screen, only when the engine reports a problem */
+  #report { position: absolute; left: 14px; bottom: 14px; z-index: 3; max-width: min(360px, calc(100% - 28px));
+            padding: 10px 12px; border-radius: 12px; color: var(--fg); font-size: .85rem;
+            background: linear-gradient(135deg, rgba(40, 14, 26, .9), rgba(26, 18, 52, .88));
+            border: 1px solid color-mix(in srgb, var(--err) 60%, transparent);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, .5), 0 0 16px rgba(255, 123, 138, .2);
+            animation: rise .3s ease both; }
+  #report[hidden] { display: none; }
+  #report strong { color: var(--err); }
+  #report .report-kind { display: block; margin: 2px 0 8px; color: var(--muted); }
+  #report .actions { margin: 0; gap: 6px; }
+  #report button { padding: 5px 10px; font-size: .8rem; border-radius: 8px; }
+  #report-dialog { max-width: min(760px, 94vw); width: 100%; color: var(--fg); background: #0f1430;
+                   border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+  #report-dialog::backdrop { background: rgba(4, 6, 16, .7); backdrop-filter: blur(3px); }
+  #report-dialog h2 { margin: 0 0 8px; font-size: 1.05rem; }
+  #report-text { background: #070912; color: #d6dbe5; border-radius: 10px; padding: 12px; max-height: 50vh; overflow: auto;
+                 font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word;
+                 border: 1px solid var(--border); margin: 8px 0 0; }
+  #report-dialog .actions a { color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 12px;
+                              background: linear-gradient(135deg, var(--accent), var(--accent2)); }
   footer { margin-top: 26px; color: var(--muted); font-size: .82rem; text-align: center; }
   footer p { margin: 4px 0; }
   @media (max-width: 520px) {
@@ -228,34 +295,35 @@
     <img class="banner" src="logo_galaxy_web_port.svg" width="1200" height="420" alt="">
     <div class="intro">
       <h1 class="sr-only">Galaxy Web Port</h1>
-      <span class="badge">CANDIDATA · v1.0.0-rc.3</span>
-      <p class="tagline">El código del juego compilado a WebAssembly, dibujado con WebGPU. Sin archivos de Nintendo:
+      <span class="badge"><span data-i18n="badge">CANDIDATA</span> · v1.0.0-rc.3</span>
+      <nav class="langs" id="langs" data-i18n-aria="page.lang" aria-label="Idioma de la página"></nav>
+      <p class="tagline" data-i18n="tagline">El código del juego compilado a WebAssembly, dibujado con WebGPU. Sin archivos de Nintendo:
         juegas con tu propia copia.</p>
     </div>
   </header>
 
   <section class="card">
-    <h2><span class="step">1</span> Tu copia del juego</h2>
+    <h2><span class="step">1</span> <span data-i18n="step.game">Tu copia del juego</span></h2>
     <label class="drop" id="drop" for="pak">
       <input id="pak" type="file" accept=".rvz,.pak">
-      <strong>Elige o arrastra tu archivo <code>.rvz</code></strong>
-      <span class="muted">Super Mario Galaxy, Norteamérica (RMGE01). No sale de tu navegador: el motor lo lee por trozos.</span>
+      <strong data-i18n-html="drop.title_html">Elige o arrastra tu archivo <code>.rvz</code></strong>
+      <span class="muted" data-i18n="drop.note">Super Mario Galaxy, Norteamérica (RMGE01). No sale de tu navegador: el motor lo lee por trozos.</span>
     </label>
     <p id="file-info" class="muted" role="status" aria-live="polite"></p>
     <details class="help">
-      <summary>¿Qué archivo necesito?</summary>
+      <summary data-i18n="help.summary">¿Qué archivo necesito?</summary>
       <ul class="muted">
-        <li>Una copia de seguridad de <strong>tu</strong> disco en formato <strong>RVZ</strong> de Dolphin, con
+        <li data-i18n-html="help.1_html">Una copia de seguridad de <strong>tu</strong> disco en formato <strong>RVZ</strong> de Dolphin, con
           compresión Zstandard (la de Dolphin por defecto) o sin compresión.</li>
-        <li>Las imágenes ISO y WBFS guardan la partición cifrada: conviértelas a RVZ en Dolphin.</li>
-        <li>También vale el <code>game.pak</code> de <code>nebula-import</code>. Más detalles en
+        <li data-i18n-html="help.2_html">Las imágenes ISO y WBFS guardan la partición cifrada: conviértelas a RVZ en Dolphin.</li>
+        <li data-i18n-html="help.3_html">También vale el <code>game.pak</code> de <code>nebula-import</code>. Más detalles en
           <code>docs/ARCHIVOS_DEL_JUEGO.md</code>.</li>
       </ul>
     </details>
 
-    <h2 style="margin-top: 18px"><span class="step">2</span> Opciones</h2>
+    <h2 style="margin-top: 18px"><span class="step">2</span> <span data-i18n="step.options">Opciones</span></h2>
     <div class="options">
-      <div><label for="language">Idioma de la consola</label>
+      <div><label for="language" data-i18n="opt.console">Idioma de la consola</label>
         <select id="language">
           <option value="4">Español</option>
           <option value="1">English</option>
@@ -265,73 +333,85 @@
           <option value="6">Nederlands</option>
           <option value="0">日本語</option>
         </select></div>
-      <div><label for="mode">Modo</label>
+      <div><label for="mode" data-i18n="opt.mode">Modo</label>
         <select id="mode">
-          <option value="graphics">Con gráficos y sonido</option>
-          <option value="diagnostic">Diagnóstico (sin renderizador)</option>
+          <option value="graphics" data-i18n="opt.graphics">Con gráficos y sonido</option>
+          <option value="diagnostic" data-i18n="opt.diagnostic">Diagnóstico (sin renderizador)</option>
         </select></div>
-      <div><label for="seconds">Duración en segundos (0: sin límite)</label>
+      <div><label for="seconds" data-i18n="opt.seconds">Duración en segundos (0: sin límite)</label>
         <input id="seconds" type="number" min="0" max="3600" value="0"></div>
     </div>
+    <label class="check" for="report-on"><input id="report-on" type="checkbox" checked>
+      <span><span data-i18n="opt.report">Avisar de errores mientras juego</span>
+        <small data-i18n="opt.report.note">Solo reacciona cuando el motor informa de un problema: no consume nada mientras todo va bien. Nunca envía nada por su cuenta.</small></span></label>
     <div class="actions">
-      <button id="run" type="button">▶ Arrancar el motor</button>
-      <span class="muted" style="font-size: .85rem">Necesita un navegador con WebGPU (Chrome o Edge recientes).</span>
+      <button id="run" type="button" data-i18n="run">▶ Arrancar el motor</button>
+      <span class="muted" style="font-size: .85rem" data-i18n="run.note">Necesita un navegador con WebGPU (Chrome o Edge recientes).</span>
     </div>
     <!-- The saved game as a file (web/shell/app.js, saves): a backup, or to take it to another browser -->
     <details class="saves">
-      <summary>💾 Partida guardada</summary>
-      <p class="muted">La partida se guarda en este navegador. Puedes descargarla como archivo (copia de seguridad, otro
+      <summary data-i18n="saves.summary">💾 Partida guardada</summary>
+      <p class="muted" data-i18n="saves.text">La partida se guarda en este navegador. Puedes descargarla como archivo (copia de seguridad, otro
         navegador, la copia local) o cargar una. Al cargarla, la de antes se guarda aparte.</p>
       <div class="actions">
-        <button id="save-export" type="button">⬇ Descargar la partida</button>
-        <button id="save-import-button" type="button">⬆ Cargar una partida</button>
+        <button id="save-export" type="button" data-i18n="saves.export">⬇ Descargar la partida</button>
+        <button id="save-import-button" type="button" data-i18n="saves.import">⬆ Cargar una partida</button>
         <input id="save-import" type="file" hidden>
         <span id="save-info" class="muted" style="font-size: .85rem" role="status"></span>
       </div>
     </details>
   </section>
 
-  <div id="status" role="status" aria-live="polite">Comprobando el navegador…</div>
+  <div id="status" role="status" aria-live="polite" data-i18n="status.checking">Comprobando el navegador…</div>
   <!-- The last session, if the browser closed the page while the game ran (web/shell/app.js, sessionTrace) -->
   <div id="crash-note" hidden role="alert">
     <p id="crash-text"></p>
     <div class="actions">
-      <button id="crash-copy" type="button">📋 Copiar lo que pasó</button>
-      <button id="crash-dismiss" type="button">Descartar</button>
+      <button id="crash-copy" type="button" data-i18n="crash.copy">📋 Copiar lo que pasó</button>
+      <button id="crash-dismiss" type="button" data-i18n="crash.dismiss">Descartar</button>
     </div>
   </div>
 
   <section class="card" id="screen-card" hidden>
     <div class="screen-bar">
-      <h2><span class="step">3</span> Pantalla</h2>
+      <h2><span class="step">3</span> <span data-i18n="step.screen">Pantalla</span></h2>
       <div class="screen-tools">
-        <label class="volume" for="volume" style="margin: 0">🔊 <input id="volume" type="range" min="0" max="100" value="80"></label>
-        <button id="fps-toggle" type="button" aria-pressed="true" title="Mostrar u ocultar el contador de fotogramas por segundo">📈 FPS</button>
-        <button id="fullscreen" type="button" title="Pantalla completa">⛶<span class="label-long"> Pantalla completa</span></button>
+        <label class="volume" for="volume" style="margin: 0" data-i18n-title="volume">🔊 <input id="volume" type="range" min="0" max="100" value="80"></label>
+        <button id="fps-toggle" type="button" aria-pressed="true" data-i18n-title="fps.toggle" title="Mostrar u ocultar el contador de fotogramas por segundo">📈 FPS</button>
+        <button id="fullscreen" type="button" title="Pantalla completa" data-i18n-title="fullscreen">⛶<span class="label-long"> <span data-i18n="fullscreen">Pantalla completa</span></span></button>
       </div>
     </div>
     <div class="frame"><canvas id="screen" width="640" height="480"></canvas>
       <!-- Frames per second really painted on the page (web/shell/fps.js) -->
-      <div id="fps" hidden role="img" aria-label="Fotogramas por segundo"></div>
+      <div id="fps" hidden role="img" aria-label="Fotogramas por segundo" data-i18n-aria="fps.label"></div>
       <!-- Before the game starts (web/shell/app.js, loading): the real steps of the engine's start, and the bar of the
            shaders kept from earlier sessions, built before the game (Aurora patch 0026). Nothing here is simulated. -->
+      <!-- The live error report (web/shell/report.js): shown only when the engine reports a problem -->
+      <div id="report" hidden role="alert">
+        <strong data-i18n="report.title">Problema detectado</strong> · <span id="report-count"></span>
+        <span class="report-kind" id="report-kind"></span>
+        <div class="actions">
+          <button id="report-view" type="button" data-i18n="report.view">Ver informe</button>
+          <button id="report-hide" type="button" data-i18n="report.hide">Ocultar</button>
+        </div>
+      </div>
       <div id="loading" hidden aria-live="polite">
         <div class="loading-box">
-          <div class="loading-title">Preparando el juego</div>
+          <div class="loading-title" data-i18n="loading.title">Preparando el juego</div>
           <ol class="loading-steps">
-            <li id="step-engine">Cargando el motor</li>
-            <li id="step-disc">Abriendo el disco</li>
-            <li id="step-renderer">Iniciando el renderizador</li>
-            <li id="step-shaders">Preparando shaders guardados</li>
+            <li id="step-engine" data-i18n="loading.engine">Cargando el motor</li>
+            <li id="step-disc" data-i18n="loading.disc">Abriendo el disco</li>
+            <li id="step-renderer" data-i18n="loading.renderer">Iniciando el renderizador</li>
+            <li id="step-shaders" data-i18n="loading.shaders">Preparando shaders guardados</li>
           </ol>
           <div class="loading-bar" id="shader-bar-box"><span id="shader-bar"></span></div>
           <p class="loading-note" id="loading-note"></p>
         </div>
       </div>
     </div>
-    <p class="muted" id="screen-info">Ningún fotograma recibido del motor.</p>
+    <p class="muted" id="screen-info" data-i18n="screen.none">Ningún fotograma recibido del motor.</p>
     <div id="pad"></div>
-    <p class="muted" id="pad-help">Toca la pantalla para apuntar con el puntero. Teclado: espacio A, Mayús B, Z, C, Q
+    <p class="muted" id="pad-help" data-i18n="pad.help">Toca la pantalla para apuntar con el puntero. Teclado: espacio A, Mayús B, Z, C, Q
       agitar, WASD palanca, flechas cruceta, P más, M menos, H HOME, 1 y 2. Ratón: puntero, clic A, clic derecho B.
       Mando (Xbox, PlayStation…): palanca izquierda Nunchuk, A/✕ A, B/○ B, X e Y agitar, LT/L2 Z, LB/L1 C, palanca
       derecha puntero, Start más, Select menos.</p>
@@ -339,21 +419,35 @@
 
   <section class="card">
     <details>
-      <summary>Registro del motor</summary>
+      <summary data-i18n="log.summary">Registro del motor</summary>
       <pre id="log" tabindex="0"></pre>
-      <div class="log-actions"><button id="copy-log" type="button">Copiar el registro</button></div>
+      <div class="log-actions"><button id="copy-log" type="button" data-i18n="log.copy">Copiar el registro</button></div>
     </details>
   </section>
 
+  <dialog id="report-dialog">
+    <h2 data-i18n="report.title">Problema detectado</h2>
+    <p class="muted" data-i18n="report.note">El informe se queda en tu navegador: solo sale si lo copias o lo envías tú.</p>
+    <pre id="report-text" tabindex="0"></pre>
+    <div class="actions">
+      <button id="report-copy" type="button" data-i18n="report.copy">📋 Copiar informe</button>
+      <a id="report-issue" href="#" target="_blank" rel="noopener" data-i18n="report.issue">Abrir un issue en GitHub</a>
+      <button id="report-close" type="button" data-i18n="report.hide">Ocultar</button>
+    </div>
+  </dialog>
+
   <footer>
-    <p>Proyecto experimental sin relación con Nintendo. Basado en la decompilación Petari y en Nebula; renderizado con
+    <p data-i18n="footer.1">Proyecto experimental sin relación con Nintendo. Basado en la decompilación Petari y en Nebula; renderizado con
       Aurora. No incluye ni descarga ningún archivo del juego.</p>
-    <p><a href="https://github.com/gonzaloprogame/Super-Mario-Galaxy-Web">Código fuente en GitHub</a></p>
+    <p><a href="https://github.com/gonzaloprogame/Super-Mario-Galaxy-Web" data-i18n="footer.source">Código fuente en GitHub</a> ·
+      <a href="https://github.com/gonzaloprogame/Super-Mario-Galaxy-Web/blob/main/docs/HERRAMIENTAS_WII.md" data-i18n="footer.tools">Herramientas de la comunidad</a></p>
   </footer>
 </main>
+<script src="i18n.js"></script>
 <script src="present.js"></script>
 <script src="fps.js"></script>
 <script src="controls.js"></script>
 <script src="app.js"></script>
+<script src="report.js"></script>
 </body>
 </html>

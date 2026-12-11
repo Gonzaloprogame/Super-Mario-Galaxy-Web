@@ -846,3 +846,50 @@ dirá la partida real (parte D). Hito 7 al 75 %.
 
 **Herramientas:** `tools/galaxy_tour.mjs --shots-every <s>` (y `shots_every` en las rutas): capturas periódicas, solo
 para la carpeta local.
+
+### Bloque 26: el fin de dibujo, contestado antes de enviar el fotograma (2026-12-11)
+
+- **Qué cambia** (`web/host/aurora_bridge.cpp`): el hilo de render contesta el `GXDrawDone` del juego en cuanto ha
+  leído el fotograma (Aurora ya copió sus datos a sus propios búferes: `push`, `push_storage`,
+  `queue_texture_upload_data` y `push_encoder_task` copian). Antes lo contestaba después de enviarlo a la GPU. El
+  juego empieza el fotograma siguiente mientras se envía el anterior.
+- **Prueba:** `bridge_smoke` cuenta los fines de dibujo contestados antes de enviar (`doneEarly`, informe de
+  `web/bridge/bridge_main.c`): 8 de 7 fotogramas (el último marcador llega sin fotograma detrás). La compilación
+  anterior falla esa comprobación.
+- **Medida** (jardín del castillo, 1 200 fotogramas, con gráficos, tandas alternas): 46,6 / 48,4 / 49,4 / 50,1
+  fotogramas cada 10 s (vieja, nueva, vieja, nueva). Dentro del ruido. En este contenedor el render nunca espera al
+  juego (la GPU emulada tarda unos 175 ms en empezar cada fotograma; «espera» 0,0 en las cuatro), así que aquí no
+  puede ganar nada. Donde el render sí espera al juego (en el móvil eran unos 8 ms por fotograma), el juego ya no
+  espera al envío. Se queda: no empeora nada y quita una espera en los equipos rápidos.
+- **Sigue abierto:** que los créditos no dependan de mantener los 60 fps (bloque 25).
+
+### Bloque 27: herramientas de la comunidad, idiomas de la página e informe de errores en tiempo real (2026-12-11)
+
+Lo pidió el usuario antes de la versión final.
+
+- **Herramientas** (`docs/HERRAMIENTAS_WII.md`): lista comprobada de repositorios para Wii, GameCube y Galaxy, por
+  categorías (base del port, descompilación, discos, formatos, sonido, editores de Galaxy, parches, homebrew), con
+  enlace, uso y licencia donde se comprobó («sin comprobar» si no). Todas las URL salen de búsquedas o páginas leídas;
+  «todos los repositorios» literalmente no se puede (miles de copias y abandonados). Ninguna herramienta se incluye.
+- **Idiomas de la página** (`web/shell/i18n.js`): español, inglés, portugués, francés, italiano y alemán.
+  - Elección: `?lang=`, luego la elegida antes (`localStorage` `smg-idioma`), luego el idioma del navegador; si no,
+    español. Botones en la cabecera; el cambio reescribe al momento los textos, el estado y los pasos de carga.
+  - Se traducen los textos de la página; el registro del motor no (lo leen las herramientas y las pruebas). El idioma
+    de la consola sigue siendo aparte (es el del juego).
+  - Prueba: `web/tests/i18n_check.mjs` (todas las claves en los seis idiomas, mismas variables, marcado limitado a
+    `<code>`/`<strong>`, y cada clave usada existe) y 5 comprobaciones nuevas en `browser_smoke`. Las pruebas de la
+    página piden español al navegador (Chromium sin interfaz dice inglés).
+- **Interfaz:** más movimiento, barato: estrellas que titilan (en pausa mientras el juego corre), tarjetas que entran
+  al cargar, brillo en la insignia, botones que responden al pasar y pulsar, foco visible. Todo con `transform` y
+  `opacity`, y nada con `prefers-reduced-motion`.
+- **Informe de errores en tiempo real** (`web/shell/report.js`, opción «Avisar de errores mientras juego», activada y
+  recordada): sin temporizadores ni sondeos. Mira el comienzo de cada línea que el registro ya recibe y los estados
+  de error. Cuenta como problema lo que el motor llama así: `[host] stall:`, el hilo del juego sin respuesta,
+  `[aurora ERROR/FATAL]`, `[host] memory error` y la parada por error. En los registros de partidas normales
+  guardados en `$S` (créditos, jardín) no aparece ninguna de esas líneas salvo los `stall` del cuelgue de los
+  créditos, que sí son un problema.
+  - Un aviso sobre la pantalla (también a pantalla completa); «Ver informe» lo arma en ese momento: versión, modo,
+    navegador, escena, memoria, fps, los avisos y las últimas 40 líneas. Se copia, o se abre el formulario de un issue
+    nuevo en GitHub ya relleno (el usuario lo envía o no). Nunca se envía nada solo.
+  - Prueba: en `browser_smoke`, el bloqueo de prueba muestra el aviso, el informe trae la línea del bloqueo y el
+    enlace es el del formulario con menos de 7 500 caracteres; con la opción apagada no hay aviso.

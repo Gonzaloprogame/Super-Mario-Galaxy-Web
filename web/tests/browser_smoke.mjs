@@ -21,6 +21,10 @@ const site = process.env.SMG_SITE || join(root, "build", "site");
 const fixtures = mkdtempSync(join(tmpdir(), 'smg-fixtures-'));
 execFileSync('python3', ['-I', join(root, 'web/tests/make_fixture.py'), fixtures]);
 
+// The page follows the browser's language (web/shell/i18n.js) and headless Chromium says English: these checks read
+// the Spanish texts, so every context asks for Spanish unless it says otherwise.
+const ctx = (options = {}) => ({ locale: 'es-ES', ...options });
+
 let failures = 0;
 const check = (ok, what) => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`);
@@ -59,7 +63,7 @@ async function withPlainServer(fn) {
 // reaches the page: as in the real game's first stop, where Emscripten's exit did not end the runtime)
 async function run(url, pak, timeoutMs, mode = 'diagnostic', contextOptions = {}, options = {}) {
   const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu'] });
-  const page = await (await browser.newContext(contextOptions)).newPage();
+  const page = await (await browser.newContext(ctx(contextOptions))).newPage();
   if (options.dropWorkerExit) {
     await page.addInitScript(() => {
       const NativeWorker = globalThis.Worker;
@@ -144,7 +148,7 @@ await withServer('isolated', async (url) => {
   // goes silent; the host's reports still reach the page through the watch log in shared memory ("[vigía]" lines)
   {
     const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu'] });
-    const page = await (await browser.newContext()).newPage();
+    const page = await (await browser.newContext(ctx())).newPage();
     await page.goto(`${url}?hangtest=1`);
     await page.setInputFiles('#pak', join(fixtures, 'fixture_emptydol.pak'));
     await page.selectOption('#mode', 'diagnostic');
@@ -163,12 +167,45 @@ await withServer('isolated', async (url) => {
           'bloqueo en un bucle sin ceder: la sonda no se ejecuta, y el aviso lo dice');
     check(/\[vigía\] \[host\] stall: .*the game's last calls to the host: hang test \(1 times, the last \d+ ms ago\)/.test(hungLog),
           'bloqueo: el aviso dice las últimas llamadas del juego al host, y hace cuánto (dónde estaba antes de parar)');
+    // The live error report (web/shell/report.js): the stall shows the notice, and the report has the stall line; its
+    // issue link is GitHub's new-issue form, under the length GitHub takes, and nothing was sent anywhere
+    const notice = await page.evaluate(() => ({ shown: !document.getElementById('report').hidden,
+      kind: document.getElementById('report-kind').dataset.kind, count: globalThis.smgReport.count }));
+    check(notice.shown && ['stall', 'watch'].includes(notice.kind) && notice.count >= 1,
+          `informe en tiempo real: el bloqueo muestra el aviso (${JSON.stringify(notice)})`);
+    await page.click('#report-view');
+    const shown = await page.evaluate(() => ({ open: document.getElementById('report-dialog').open,
+      text: document.getElementById('report-text').textContent, href: document.getElementById('report-issue').href }));
+    check(shown.open && /stall: no GX from the game/.test(shown.text) && /Últimas líneas del registro/.test(shown.text),
+          'informe en tiempo real: «Ver informe» abre el informe con la línea del bloqueo y el final del registro');
+    check(shown.href.startsWith('https://github.com/gonzaloprogame/Super-Mario-Galaxy-Web/issues/new?title=') &&
+          shown.href.length <= 7500 && decodeURIComponent(shown.href).includes('stall: no GX'),
+          `informe en tiempo real: el enlace abre el formulario de un issue nuevo con el informe (${shown.href.length} caracteres)`);
+    await browser.close();
+  }
+  // The same hang with the report turned off (remembered in this browser): no notice at all, and no event kept
+  {
+    const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu'] });
+    const page = await (await browser.newContext(ctx())).newPage();
+    await page.addInitScript(() => { try { localStorage.setItem('smg-informe', 'off'); } catch { /* none */ } });
+    await page.goto(`${url}?hangtest=1`);
+    const box = await page.evaluate(() => document.getElementById('report-on').checked);
+    await page.setInputFiles('#pak', join(fixtures, 'fixture_emptydol.pak'));
+    await page.selectOption('#mode', 'diagnostic');
+    await page.fill('#seconds', '3600');
+    await page.click('#run');
+    await page.waitForFunction(() => /\[vigía\] \[host\] stall:/.test(document.getElementById('log').textContent),
+      null, { timeout: 90000 }).catch(() => {});
+    const off = await page.evaluate(() => ({ hidden: document.getElementById('report').hidden,
+      events: globalThis.smgReport.events.length, stall: /stall:/.test(document.getElementById('log').textContent) }));
+    check(!box && off.stall && off.hidden && off.events === 0,
+          `informe en tiempo real desactivado: el bloqueo llega al registro pero no hay aviso (${JSON.stringify({ box, ...off })})`);
     await browser.close();
   }
   // The same hang in a wait that yields (?hangtest=yield), as Nebula's scheduler sleeping for want of work: the probe runs
   {
     const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu'] });
-    const page = await (await browser.newContext()).newPage();
+    const page = await (await browser.newContext(ctx())).newPage();
     await page.goto(`${url}?hangtest=yield`);
     await page.setInputFiles('#pak', join(fixtures, 'fixture_emptydol.pak'));
     await page.selectOption('#mode', 'diagnostic');
@@ -186,7 +223,7 @@ await withServer('isolated', async (url) => {
   // as a corrupt object fails): the page stops with the error, and the log has its stack, to say where it was
   {
     const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu'] });
-    const page = await (await browser.newContext()).newPage();
+    const page = await (await browser.newContext(ctx())).newPage();
     await page.goto(`${url}?hangtest=trap`);
     await page.setInputFiles('#pak', join(fixtures, 'fixture_emptydol.pak'));
     await page.selectOption('#mode', 'diagnostic');
@@ -207,7 +244,7 @@ await withServer('isolated', async (url) => {
   // report must say it, as it would have said the pipeline export's writes at address 0 (CocoonExGalaxy's crash)
   {
     const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu'] });
-    const page = await (await browser.newContext()).newPage();
+    const page = await (await browser.newContext(ctx())).newPage();
     await page.goto(`${url}?hangtest=nullwrite`);
     await page.setInputFiles('#pak', join(fixtures, 'fixture_emptydol.pak'));
     await page.selectOption('#mode', 'diagnostic');
@@ -469,7 +506,7 @@ await withServer('isolated', async (url) => {
   // On a phone's width the screen's buttons keep one line each (a two-line button was seen on a phone)
   {
     const browser = await chromium.launch();
-    const page = await (await browser.newContext({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true })).newPage();
+    const page = await (await browser.newContext(ctx({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true }))).newPage();
     await page.goto(url);
     const bar = await page.evaluate(() => {
       document.getElementById('screen-card').hidden = false;
@@ -508,7 +545,7 @@ await withServer('isolated', async (url) => {
                                           entry(false, '/title/test/a.bin', Buffer.from(bytes))]);
     const first = save([1, 2, 3]), second = save([4, 5, 6]);
     const browser = await chromium.launch();
-    const page = await (await browser.newContext({ acceptDownloads: true })).newPage();
+    const page = await (await browser.newContext(ctx({ acceptDownloads: true }))).newPage();
     await page.goto(url);
     await page.waitForFunction(() => ['ready', 'unsupported'].includes(document.body.dataset.state), null, { timeout: 30000 });
     await page.click('.saves summary'); // the section starts folded, as a person finds it
@@ -550,7 +587,7 @@ await withServer('isolated', async (url) => {
   // as it grew); the shown text capped; the last lines kept by their number for readers (smgLogSince)
   {
     const browser = await chromium.launch();
-    const page = await (await browser.newContext()).newPage();
+    const page = await (await browser.newContext(ctx())).newPage();
     await page.goto(url);
     await page.waitForFunction(() => ['ready', 'unsupported'].includes(document.body.dataset.state), null, { timeout: 30000 });
     const r = await page.evaluate(() => {
@@ -577,7 +614,7 @@ await withServer('isolated', async (url) => {
   // (pagehide) marks it clean
   {
     const browser = await chromium.launch();
-    const page = await (await browser.newContext()).newPage();
+    const page = await (await browser.newContext(ctx())).newPage();
     await page.goto(url);
     await page.evaluate(() => localStorage.setItem('smg-ultima-sesion', JSON.stringify({
       at: Date.now() - 120000, clean: false, scene: 'EscenaDePrueba', memory: '512 MB', fps: 24, log: '[host] línea de prueba' })));
@@ -598,6 +635,38 @@ await withServer('isolated', async (url) => {
     check(!afterDismiss, 'cierre de golpe: «Descartar» lo quita y no vuelve a salir');
     check(whileRunning === false && afterClose === true,
           `cierre de golpe: en marcha se guarda como no limpio y un cierre normal lo marca limpio (${whileRunning}, ${afterClose})`);
+  }
+
+  // The page's languages (web/shell/i18n.js): the browser's language when the page has it, ?lang= first of all, and
+  // the one picked in the header kept for the next visit; the status shown is rewritten in the new language
+  {
+    const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu'] });
+    const french = await (await browser.newContext({ locale: 'fr-FR' })).newPage();
+    await french.goto(url);
+    await french.waitForFunction(() => document.body.dataset.state === 'ready', null, { timeout: 30000 }).catch(() => {});
+    const fr = await french.evaluate(() => ({ lang: document.documentElement.lang, run: document.getElementById('run').textContent }));
+    check(fr.lang === 'fr' && /Démarrer le moteur/.test(fr.run), `idiomas: un navegador en francés ve la página en francés (${JSON.stringify(fr)})`);
+    const page = await (await browser.newContext({ locale: 'ja-JP' })).newPage();
+    await page.goto(`${url}?lang=en`);
+    await page.waitForFunction(() => document.body.dataset.state === 'ready', null, { timeout: 30000 }).catch(() => {});
+    const en = await page.evaluate(() => ({ lang: document.documentElement.lang, run: document.getElementById('run').textContent,
+      status: document.getElementById('status').textContent, pills: document.querySelectorAll('#langs button').length,
+      pressed: document.querySelector('#langs [aria-pressed=true]')?.dataset.lang }));
+    check(en.lang === 'en' && /Start the engine/.test(en.run) && /^Ready\./.test(en.status) && en.pills === 6 && en.pressed === 'en',
+          `idiomas: ?lang=en pone la página en inglés, con seis idiomas para elegir (${JSON.stringify(en)})`);
+    await page.click('#langs [data-lang=de]');
+    const de = await page.evaluate(() => ({ status: document.getElementById('status').textContent,
+      kept: localStorage.getItem('smg-idioma'), run: document.getElementById('run').textContent }));
+    check(/^Bereit\./.test(de.status) && de.kept === 'de' && /Engine starten/.test(de.run),
+          `idiomas: elegir otro cambia los textos y el estado al momento, y se recuerda (${JSON.stringify(de)})`);
+    await page.goto(url);
+    await page.waitForFunction(() => document.body.dataset.state === 'ready', null, { timeout: 30000 }).catch(() => {});
+    check(await page.evaluate(() => document.documentElement.lang) === 'de', 'idiomas: la próxima visita sigue en el idioma elegido');
+    // A file that is not a disc, described in the chosen language
+    await page.setInputFiles('#pak', { name: 'nada.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(64, 1) });
+    await page.waitForFunction(() => document.getElementById('file-info').dataset.ok === 'false', null, { timeout: 10000 }).catch(() => {});
+    check(/ist weder ein RVZ-Abbild/.test(await page.textContent('#file-info')), 'idiomas: el análisis del archivo sale en el idioma elegido');
+    await browser.close();
   }
 
   // An RVZ disc image (synthetic, from tools/rvz_fixture via web/tests/run_rvz_tests.sh): its game partition is read in

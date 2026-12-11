@@ -161,24 +161,24 @@
     // The touch controls: the Nunchuk's stick on the left; A, B, Z, C, the shake and the D-pad on the right; Minus,
     // HOME, Plus, 1 and 2 below
     panel.innerHTML = `
-      <div class="pad-stick" aria-label="Palanca del Nunchuk"><div class="pad-knob"></div></div>
+      <div class="pad-stick" data-i18n-aria="pad.stick" aria-label="${t('pad.stick')}"><div class="pad-knob"></div></div>
       <div class="pad-dpad">
-        <button type="button" data-button="UP" aria-label="Arriba">▲</button>
-        <button type="button" data-button="LEFT" aria-label="Izquierda">◀</button>
-        <button type="button" data-button="RIGHT" aria-label="Derecha">▶</button>
-        <button type="button" data-button="DOWN" aria-label="Abajo">▼</button>
+        <button type="button" data-button="UP" data-i18n-aria="pad.up" aria-label="${t('pad.up')}">▲</button>
+        <button type="button" data-button="LEFT" data-i18n-aria="pad.left" aria-label="${t('pad.left')}">◀</button>
+        <button type="button" data-button="RIGHT" data-i18n-aria="pad.right" aria-label="${t('pad.right')}">▶</button>
+        <button type="button" data-button="DOWN" data-i18n-aria="pad.down" aria-label="${t('pad.down')}">▼</button>
       </div>
       <div class="pad-main">
         <button type="button" data-button="Z" class="pad-small">Z</button>
         <button type="button" data-button="C" class="pad-small">C</button>
-        <button type="button" data-shake="1" class="pad-shake">Agitar</button>
+        <button type="button" data-shake="1" class="pad-shake" data-i18n="pad.shake">${t('pad.shake')}</button>
         <button type="button" data-button="B" class="pad-b">B</button>
         <button type="button" data-button="A" class="pad-a">A</button>
       </div>
       <div class="pad-system">
-        <button type="button" data-button="MINUS" aria-label="Menos">−</button>
+        <button type="button" data-button="MINUS" data-i18n-aria="pad.minus" aria-label="${t('pad.minus')}">−</button>
         <button type="button" data-button="HOME" aria-label="HOME">⌂</button>
-        <button type="button" data-button="PLUS" aria-label="Más">+</button>
+        <button type="button" data-button="PLUS" data-i18n-aria="pad.plus" aria-label="${t('pad.plus')}">+</button>
         <button type="button" data-button="ONE">1</button>
         <button type="button" data-button="TWO">2</button>
       </div>`;

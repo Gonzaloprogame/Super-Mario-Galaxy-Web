@@ -10,22 +10,24 @@ if (globalThis.WorkerGlobalScope && globalThis.name !== 'em-pthread') {
 
   self.onmessage = async (event) => {
     const { file, seconds, language, label, nand, debug, hangtest, tour, tourFrames, pipelines } = event.data;
-    post('status', { text: 'Compilando e instanciando el módulo WebAssembly…' });
+    // Each status has its key in the page's languages (web/shell/i18n.js) and its Spanish text, as the log
+    post('status', { key: 'status.compiling', text: 'Compilando e instanciando el módulo WebAssembly…' });
     let module;
     try {
       module = await createSmgModule({
         print: (text) => post('log', { text }),
         printErr: (text) => post('log', { text }),
         onExit: (code) => post('exit', { code }),
-        onAbort: (what) => post('error', { text: `El motor abortó: ${what}` }),
+        onAbort: (what) => post('error', { key: 'status.aborted', vars: { text: String(what) }, text: `El motor abortó: ${what}` }),
       });
     } catch (error) {
-      post('error', { text: `El módulo WebAssembly no se pudo instanciar: ${error}` });
+      post('error', { key: 'status.noinstance', vars: { text: String(error) },
+                      text: `El módulo WebAssembly no se pudo instanciar: ${error}` });
       return;
     }
     module.FS.mkdir('/game');
     module.FS.mount(module.WORKERFS, { files: [file] }, '/game');
-    post('status', { text: `Motor en marcha (${label}).` });
+    post('status', { key: 'status.running', vars: { label }, text: `Motor en marcha (${label}).` });
     try {
       // The NAND the page kept (IndexedDB), as a file for the host: web/host/headless_host.c, restore_nand
       let nandPath = '';
@@ -45,7 +47,8 @@ if (globalThis.WorkerGlobalScope && globalThis.name !== 'em-pthread') {
       // exit() unwinds with an ExitStatus; onExit has reported it.
       if (!(error && error.name === 'ExitStatus')) {
         // With its stack (wasm function indices: tools/wasm_symbols.py names them), so a crash says where it was
-        post('error', { text: `Error en el motor: ${error}`, stack: (error && error.stack) || '' });
+        post('error', { key: 'status.engineerror', vars: { text: String(error) }, text: `Error en el motor: ${error}`,
+                        stack: (error && error.stack) || '' });
       }
     }
   };
