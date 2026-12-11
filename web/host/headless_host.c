@@ -36,6 +36,8 @@
 #if defined(SMG_HOST_AURORA)
 #include "audio_output.h"
 #include "aurora_bridge.h"
+#endif
+#if defined(SMG_HOST_AURORA) || defined(SMG_HOST_THP)
 #include "thp_video.h"
 #endif
 
@@ -462,15 +464,17 @@ static void svc_vi_frame(void* user, uint32_t xfb, int black, uint32_t retrace) 
 #endif
 }
 
-/* Movies (THP). With the renderer, Nebula's decoder writes the frame's planes (web/host/thp_video.cpp); the first
-   frame and any refused one are said in the log. Without it (the Node builds) there is nothing to show them on: the
-   frame is refused as a failed decode, and the game's player does not show it. */
+/* Movies (THP). Nebula's decoder writes the frame's planes (web/host/thp_video.cpp); the first frame and any refused one
+   are said in the log. The diagnostic hosts decode them too (SMG_HOST_THP, web/game/CMakeLists.txt), with nothing to
+   show them on: the game's player waits for each frame to be decoded, so without a decoder a movie never ended, and the
+   story's movies (the ending's, before its credits and its save) could not be passed there, where the game runs at full
+   speed (docs/PROGRESO_AUTONOMO.md, block 25). A build with neither refuses the frame as a failed decode. */
 static _Atomic uint64_t sThpDecodes;
 
 static int32_t svc_thp_video_decode(void* user, const void* frame, uint32_t size, void* y, void* u, void* v) {
     (void)user;
     const uint64_t n = atomic_fetch_add(&sThpDecodes, 1);
-#if defined(SMG_HOST_AURORA)
+#if defined(SMG_HOST_AURORA) || defined(SMG_HOST_THP)
     SERVICE_ENTER("thp_video_decode");
     const int32_t result = smg_thp_video_decode(frame, size, y, u, v);
     SERVICE_LEAVE();
@@ -487,8 +491,7 @@ static int32_t svc_thp_video_decode(void* user, const void* frame, uint32_t size
     (void)u;
     (void)v;
     if (n == 0) {
-        fprintf(stderr, "[host] the game plays a movie (THP, frame of %u bytes): this build has no renderer, so no decoder\n",
-                size);
+        fprintf(stderr, "[host] the game plays a movie (THP, frame of %u bytes): this build has no decoder\n", size);
     }
     return -1;
 #endif
@@ -1072,6 +1075,8 @@ static void report(void) {
     char pipelines[160];
     pipeline_times_since(sinceReport, pipelines, sizeof(pipelines));
     host_log("[host] pipelines in the last 10 s: %s\n", pipelines);
+#endif
+#if defined(SMG_HOST_AURORA) || defined(SMG_HOST_THP)
     uint64_t movieDecoded = 0, movieRefused = 0, movieNs = 0;
     smg_thp_stats(&movieDecoded, &movieRefused, &movieNs);
     if (movieDecoded + movieRefused != 0) {

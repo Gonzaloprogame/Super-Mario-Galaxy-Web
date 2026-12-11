@@ -102,6 +102,15 @@ target_link_options(smg_headless_web PRIVATE ${SMG_WEB_LINK_OPTIONS}
     --emit-symbol-map)
 set_property(TARGET smg_headless_web APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../shell/boot_worker.post.js")
 
+# THP movies in the diagnostic hosts too (SMG_HOST_THP: Nebula's decoder behind web/host/thp_video.cpp, as in smg_web):
+# the game's movie player waits for each frame to be decoded, and without a decoder the story's movies never ended, so
+# the ending (its movies, then its credits, messages and save) could not be run where the game runs at full speed
+# (docs/PROGRESO_AUTONOMO.md, block 25). web/host/compat first: its fused_multiply_add.h replaces Nebula's x86 one.
 foreach(target smg_headless smg_headless_web)
+    target_sources(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../host/thp_video.cpp"
+        "${nebula}/../runtime/src/native_thp_video.cpp")
+    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../host/compat" "${nebula}/../runtime/include")
+    target_compile_definitions(${target} PRIVATE SMG_HOST_THP=1)
+    set_target_properties(${target} PROPERTIES CXX_STANDARD 20)  # the decoder's std::span
     smg_ppc_divide(${target})
 endforeach()

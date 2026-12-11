@@ -8,7 +8,7 @@
 // The route file: segments separated by "---" lines. A segment's lines are a stages file for galaxy_tour.mjs (stops
 // with their test events, run settings), plus these, read here and not sent to the engine:
 //   expect scenes A B ...   the last stop goes through these scenes, in this order (after the ones before)
-//   expect movie            the segment decodes movie frames (needs graphics mode: the diagnostic build has no decoder)
+//   expect movie            the segment decodes movie frames (both modes decode them: web/host/thp_video.cpp)
 //   mode graphics|diagnostic, frames N, hang S   for this segment (diagnostic, 600 and 600 by default)
 //   play SEED               presses buttons during the segment (galaxy_tour --play): for screens that wait for one
 //   play_from_scene STAGE   with play, only once the game enters that scene (galaxy_tour --play-from-scene)
