@@ -7,9 +7,17 @@ const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
 const logEl = $('log');
 
-function setStatus(text, kind = 'info') {
-  statusEl.textContent = text;
+// The status, in the page's language: setStatus(key, vars, kind) for the page's own texts (web/shell/i18n.js), or
+// setStatus(text, kind) for one that comes as it is. A change of language rewrites the one shown.
+let statusShown = null;
+function setStatus(text, varsOrKind = 'info', kind) {
+  const vars = typeof varsOrKind === 'object' ? varsOrKind : {};
+  kind = typeof varsOrKind === 'object' ? (kind || 'info') : varsOrKind;
+  statusShown = { text, vars };
+  statusEl.textContent = smgI18n.strings.es[text] !== undefined ? t(text, vars) : text;
+  statusEl.removeAttribute('data-i18n'); // the first one only, from the markup
   statusEl.dataset.kind = kind;
+  globalThis.smgReport?.status(statusEl.textContent, kind, text);
 }
 
 // The engine's log. Each line is a text node of its own, added at the end: rewriting the whole text per line
@@ -51,6 +59,7 @@ function log(text) {
   }
   loading.line(text);
   globalThis.smgSessionTrace?.line(text); // defined below (a log before it is not traced)
+  globalThis.smgReport?.line(text); // the live error report (web/shell/report.js): one test of the line's start
 }
 
 // The loading screen (web/shell/index.html, #loading) until the game starts. Each step changes when the engine says so
@@ -59,15 +68,31 @@ function log(text) {
 // globalThis.smgLoading: the bar's last reading and the steps' final texts, for the tests.
 const loading = {
   el: null, progress: null, frame: 0, pendingKey: '', withRenderer: false, done: true,
-  step(id, state, text) {
+  texts: {}, // each step's text as {key, vars}, rewritten when the page's language changes
+  step(id, state, key, vars = {}, extra) {
     const item = document.getElementById(id);
     if (!item) return;
     item.dataset.state = state;
-    if (text !== undefined) item.textContent = text;
+    if (key !== undefined) {
+      this.texts[id] = { key, vars, extra };
+      item.removeAttribute('data-i18n');
+      item.textContent = this.text(id);
+    }
   },
-  note(text) {
+  text(id) {
+    const { key, vars, extra } = this.texts[id];
+    return key ? t(key, vars) + (extra ? t(extra.key, extra.vars) : '') : '';
+  },
+  note(key) {
+    this.texts['loading-note'] = { key, vars: {} };
     const note = document.getElementById('loading-note');
-    if (note) note.textContent = text;
+    if (note) note.textContent = this.text('loading-note');
+  },
+  relabel() {
+    for (const id of Object.keys(this.texts)) {
+      const item = document.getElementById(id);
+      if (item) item.textContent = this.text(id);
+    }
   },
   bar(fraction) {
     const bar = document.getElementById('shader-bar');
@@ -80,16 +105,14 @@ const loading = {
     this.pendingKey = pendingKey;
     this.withRenderer = /Aurora|gráficos/i.test(label);
     this.el.hidden = false;
-    this.step('step-engine', 'doing', 'Cargando el motor');
-    this.step('step-disc', 'wait', 'Abriendo el disco');
+    this.step('step-engine', 'doing', 'loading.engine');
+    this.step('step-disc', 'wait', 'loading.disc');
     this.step('step-renderer', this.withRenderer ? 'wait' : 'skip',
-              this.withRenderer ? 'Iniciando el renderizador' : 'Sin renderizador (modo diagnóstico)');
+              this.withRenderer ? 'loading.renderer' : 'loading.norenderer');
     this.step('step-shaders', this.withRenderer ? 'wait' : 'skip',
-              this.withRenderer ? 'Preparando shaders guardados' : 'Sin shaders (modo diagnóstico)');
+              this.withRenderer ? 'loading.shaders' : 'loading.noshaders');
     this.bar(0);
-    this.note(hasList || !this.withRenderer ? '' :
-              'Primera vez en este navegador: no hay shaders guardados. Se guardan mientras juegas y la próxima vez ' +
-              'se preparan aquí, antes de empezar.');
+    this.note(hasList || !this.withRenderer ? '' : 'loading.first');
     globalThis.smgLoading = { steps: {}, shaders: null, shown: true };
   },
   line(text) {
@@ -102,9 +125,9 @@ const loading = {
     }
     if (/^\[host\] running the game/.test(text)) this.finish();
   },
-  status(text) {
+  status(key) {
     if (this.done) return;
-    if (/^Motor en marcha/.test(text)) {
+    if (key === 'status.running') {
       this.step('step-engine', 'done');
       this.step('step-disc', 'doing');
     }
@@ -131,12 +154,12 @@ const loading = {
       if (phase === 1) {
         // A start whose preload never ends leaves this mark: the next start drops the list
         try { if (this.pendingKey) localStorage.setItem(this.pendingKey, '1'); } catch { /* no storage */ }
-        this.step('step-shaders', 'doing', `Preparando shaders guardados: ${built} de ${total}`);
+        this.step('step-shaders', 'doing', 'loading.shaders.count', { built, total });
         this.bar(total ? built / total : 0);
       } else if (phase === 2) {
         try { if (this.pendingKey) localStorage.removeItem(this.pendingKey); } catch { /* no storage */ }
-        this.step('step-shaders', 'done', total ? `Shaders preparados: ${total}` + (rejected ? ` (${rejected} descartados)` : '')
-                                               : 'Sin shaders guardados todavía');
+        this.step('step-shaders', 'done', total ? 'loading.shaders.done' : 'loading.shaders.none', { total },
+                  rejected ? { key: 'loading.shaders.rejected', vars: { rejected } } : undefined);
         this.bar(1);
       }
     }
@@ -168,8 +191,7 @@ function requirements() {
   const missing = [];
   if (typeof WebAssembly !== 'object') missing.push('WebAssembly');
   if (typeof SharedArrayBuffer !== 'function' || !self.crossOriginIsolated) {
-    missing.push('SharedArrayBuffer con aislamiento de origen cruzado (el servidor debe enviar las cabeceras ' +
-                 'Cross-Origin-Opener-Policy: same-origin y Cross-Origin-Embedder-Policy: require-corp)');
+    missing.push(t('status.missing.coi'));
   }
   if (typeof Worker !== 'function') missing.push('Web Workers');
   return missing;
@@ -179,8 +201,9 @@ function requirements() {
 const hasWebGPU = typeof navigator === 'object' && 'gpu' in navigator;
 
 const engines = {
-  graphics: { script: 'smg_web.js', label: 'con gráficos: Aurora sobre WebGPU' },
-  diagnostic: { script: 'smg_headless_web.js', label: 'modo diagnóstico, sin renderizador' },
+  // label: for the worker and the loading screen (Spanish, as the log); labelKey: shown in the page's language
+  graphics: { script: 'smg_web.js', label: 'con gráficos: Aurora sobre WebGPU', labelKey: 'engine.graphics' },
+  diagnostic: { script: 'smg_headless_web.js', label: 'modo diagnóstico, sin renderizador', labelKey: 'engine.diagnostic' },
 };
 
 // The console's language, as the browser's (the host keeps it only if the disc has it: web/host/headless_host.c)
@@ -189,6 +212,32 @@ const engines = {
   if (wanted) {
     $('language').value = wanted;
   }
+}
+
+// The page's language (web/shell/i18n.js): a pill per language in the header; a change rewrites the page's texts
+// and the status shown. The console's language is the game's own and stays as chosen.
+{
+  const pills = $('langs');
+  for (const lang of smgI18n.langs) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.lang = lang;
+    button.dataset.lang = lang;
+    button.textContent = smgI18n.strings[lang]['lang.name'];
+    button.addEventListener('click', () => smgI18n.set(lang));
+    pills.append(button);
+  }
+  const mark = () => {
+    for (const button of pills.children) button.setAttribute('aria-pressed', String(button.dataset.lang === smgI18n.lang));
+  };
+  mark();
+  smgI18n.apply();
+  smgI18n.onChange(() => {
+    mark();
+    if (statusShown) setStatus(statusShown.text, statusShown.vars, statusEl.dataset.kind);
+    if (presenter.frames > 0) $('screen-info').textContent = t('screen.frames', presenter);
+    loading.relabel();
+  });
 }
 
 // The NAND (the console's storage: the game's saves) kept between sessions, in IndexedDB by the disc's ID: the engine
@@ -256,7 +305,7 @@ function nandSummary(bytes) {
 $('save-export').addEventListener('click', async () => {
   const data = await nandStore.get(SAVE_ID);
   if (!data) {
-    $('save-info').textContent = 'No hay ninguna partida guardada en este navegador todavía.';
+    $('save-info').textContent = t('saves.none');
     return;
   }
   const link = document.createElement('a');
@@ -264,7 +313,7 @@ $('save-export').addEventListener('click', async () => {
   link.download = `${SAVE_ID}-partida.bin`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-  $('save-info').textContent = `Partida descargada (${data.length} bytes).`;
+  $('save-info').textContent = t('saves.downloaded', { bytes: data.length });
 });
 $('save-import-button').addEventListener('click', () => $('save-import').click());
 $('save-import').addEventListener('change', async () => {
@@ -272,20 +321,19 @@ $('save-import').addEventListener('change', async () => {
   $('save-import').value = '';
   if (!file) return;
   if (document.body.dataset.state === 'running') {
-    $('save-info').textContent = 'Con el motor en marcha no se puede cargar una partida: recarga la página y cárgala antes de arrancar.';
+    $('save-info').textContent = t('saves.running');
     return;
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   const summary = nandSummary(bytes);
   if (!summary) {
-    $('save-info').textContent = `«${file.name}» no es una partida de este motor: no se ha cambiado nada.`;
+    $('save-info').textContent = t('saves.invalid', { name: file.name });
     return;
   }
   const before = await nandStore.get(SAVE_ID);
   if (before) await nandStore.put(`${SAVE_ID}.anterior`, before);
   await nandStore.put(SAVE_ID, bytes);
-  $('save-info').textContent = `Partida cargada (${summary.folders} carpetas y ${summary.files} archivos)` +
-    (before ? '; la de antes queda guardada aparte.' : '.');
+  $('save-info').textContent = t('saves.loaded', summary) + (before ? t('saves.loaded.kept') : '.');
   log(`[página] partida cargada de «${file.name}»: ${bytes.length} bytes`);
 });
 
@@ -304,8 +352,8 @@ $('fps-toggle').addEventListener('click', () => {
 });
 setInterval(() => {
   if (presenter.frames > 0) {
-    $('screen-info').textContent = `Fotogramas mostrados: ${presenter.frames} (${presenter.width}×${presenter.height}), ` +
-      'el XFB que el VI del juego tiene seleccionado.';
+    $('screen-info').textContent = t('screen.frames', presenter);
+    $('screen-info').removeAttribute('data-i18n');
   }
 }, 500);
 
@@ -322,39 +370,32 @@ async function inspect(file) {
   if (bytes.length >= 0x60 && magic === 'RVZ?') {
     const id = ascii(bytes, 0x58, 6);
     const compression = be32(bytes, 0x4c);
-    const names = { 0: 'sin compresión', 2: 'bzip2', 3: 'LZMA', 4: 'LZMA2', 5: 'Zstandard' };
+    const names = { 0: t('file.rvz.none'), 2: 'bzip2', 3: 'LZMA', 4: 'LZMA2', 5: 'Zstandard' };
     if (compression !== 0 && compression !== 5) {
-      return { ok: false, text: `Imagen RVZ de ${id} (${size}) comprimida con ${names[compression] || 'un método desconocido'}: ` +
-        'el motor lee Zstandard (la de Dolphin por defecto) o sin compresión. Conviértela de nuevo en Dolphin con Zstandard.' };
+      return { ok: false, text: t('file.rvz.method', { id, size, method: names[compression] || t('file.rvz.unknown') }) };
     }
     if (id !== 'RMGE01') {
-      return { ok: false, text: `Imagen RVZ de ${id} (${size}): esta versión del motor es para Super Mario Galaxy de ` +
-        'Norteamérica (RMGE01).' };
+      return { ok: false, text: t('file.rvz.other', { id, size }) };
     }
-    return { ok: true, id, text: `Imagen RVZ de ${id} (${size}, ${names[compression]}): la página leerá de ella la partición ` +
-      'del juego. Pulsa «Arrancar el motor».' };
+    return { ok: true, id, text: t('file.rvz.ok', { id, size, method: names[compression] }) };
   }
   if (magic === 'WIA?') {
-    return { ok: false, text: `Imagen WIA (${size}): el motor lee RVZ. Conviértela a RVZ en Dolphin.` };
+    return { ok: false, text: t('file.wia', { size }) };
   }
   if (magic === 'WBFS') {
-    return { ok: false, text: `Imagen WBFS (${size}): guarda la partición del juego cifrada. Conviértela a RVZ en Dolphin.` };
+    return { ok: false, text: t('file.wbfs', { size }) };
   }
   if (bytes.length >= 0x424 && be32(bytes, 0x18) === 0x5d1c9ea3 && be32(bytes, 0x420) === 0) {
     // A disc's own header, which (unlike game.pak's boot.bin) does not point to a main.dol
-    return { ok: false, text: `Imagen de disco ISO de ${ascii(bytes, 0, 6)} (${size}): guarda la partición del juego ` +
-      'cifrada. Conviértela a RVZ en Dolphin.' };
+    return { ok: false, text: t('file.iso', { id: ascii(bytes, 0, 6), size }) };
   }
   // Anything else is read as game.pak, as the engine does: boot.bin starts with the game ID
   const id = ascii(bytes, 0, 6);
   if (/^[A-Z0-9]{6}$/.test(id)) {
-    return { ok: id === 'RMGE01', id, text: id === 'RMGE01'
-      ? `game.pak de ${id} (${size}). Pulsa «Arrancar el motor».`
-      : `game.pak de ${id} (${size}): esta versión del motor es para Super Mario Galaxy de Norteamérica (RMGE01).` };
+    return { ok: id === 'RMGE01', id, text: t(id === 'RMGE01' ? 'file.pak.ok' : 'file.pak.other', { id, size }) };
   }
   const hex = Array.from(bytes.slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join(' ');
-  return { ok: false, text: `«${file.name}» (${size}) no es una imagen RVZ ni un game.pak: empieza por ${hex} ` +
-    `(«${ascii(bytes, 0, 8)}»). Un RVZ de Dolphin empieza por «RVZ».` };
+  return { ok: false, text: t('file.unknown', { name: file.name, size, hex, ascii: ascii(bytes, 0, 8) }) };
 }
 
 $('pak').addEventListener('change', async () => {
@@ -363,13 +404,13 @@ $('pak').addEventListener('change', async () => {
   if (!file) {
     return;
   }
-  $('file-info').textContent = `Analizando ${file.name}…`;
+  $('file-info').textContent = t('file.analyzing', { name: file.name });
   try {
     const result = await inspect(file);
     $('file-info').textContent = result.text;
     $('file-info').dataset.ok = String(result.ok);
   } catch (error) {
-    $('file-info').textContent = `No se pudo leer ${file.name}: ${error}`;
+    $('file-info').textContent = t('file.unreadable', { name: file.name, error });
     $('file-info').dataset.ok = 'false';
   }
 });
@@ -378,16 +419,16 @@ $('copy-log').addEventListener('click', async () => {
   const text = `${statusEl.textContent}\n${$('file-info').textContent}\n\n${logEl.textContent}`;
   try {
     await navigator.clipboard.writeText(text);
-    $('copy-log').textContent = 'Copiado';
+    $('copy-log').textContent = t('copied');
   } catch {
     // Without clipboard access: select it, for the user to copy
     const range = document.createRange();
     range.selectNodeContents(logEl);
     getSelection().removeAllRanges();
     getSelection().addRange(range);
-    $('copy-log').textContent = 'Seleccionado: cópialo';
+    $('copy-log').textContent = t('selected');
   }
-  setTimeout(() => { $('copy-log').textContent = 'Copiar el registro'; }, 2000);
+  setTimeout(() => { $('copy-log').textContent = t('log.copy'); }, 2000);
 });
 
 // The last session's trace (localStorage, per browser): while the engine runs, every 5 s, the scene, the engine's
@@ -427,21 +468,23 @@ addEventListener('pagehide', () => {
   const last = sessionTrace.read();
   if (last && last.clean === false) {
     const minutes = Math.max(1, Math.round((Date.now() - last.at) / 60000));
-    const where = [last.scene && `en ${last.scene}`, last.memory && `motor con ${last.memory}`,
-                   last.fps !== null && last.fps !== undefined && `${last.fps} fps`].filter(Boolean).join(', ');
-    $('crash-text').textContent = `La última vez (hace ${minutes} min) la página se cerró de golpe con el juego en marcha` +
-      `${where ? ` (${where})` : ''}. Suele pasar cuando el navegador se queda sin memoria y cierra la pestaña. ` +
-      'Copia lo que pasó y mándalo para investigarlo.';
+    const crashText = () => {
+      const where = [last.scene && t('crash.scene', last), last.memory && t('crash.memory', last),
+                     last.fps !== null && last.fps !== undefined && `${last.fps} fps`].filter(Boolean).join(', ');
+      $('crash-text').textContent = t('crash.text', { minutes, where: where ? ` (${where})` : '' });
+    };
+    crashText();
+    smgI18n.onChange(crashText);
     $('crash-note').hidden = false;
     $('crash-copy').addEventListener('click', async () => {
       const text = `Sesión cerrada de golpe: ${new Date(last.at).toISOString()}, escena ${last.scene || '?'}, ` +
         `memoria ${last.memory || '?'}, fps ${last.fps ?? '?'}\n${navigator.userAgent}\n\n${last.log}`;
       try {
         await navigator.clipboard.writeText(text);
-        $('crash-copy').textContent = 'Copiado';
+        $('crash-copy').textContent = t('copied');
       } catch {
         log(`[página] la sesión anterior, cerrada de golpe:\n${text}`);
-        $('crash-copy').textContent = 'Está en el registro de abajo: cópialo de ahí';
+        $('crash-copy').textContent = t('crash.inlog');
       }
     });
     $('crash-dismiss').addEventListener('click', () => {
@@ -488,18 +531,18 @@ function attachAudio(buffer, address) {
 async function start() {
   const file = $('pak').files[0];
   if (!file) {
-    setStatus('Selecciona primero tu copia del juego (.rvz o game.pak).', 'error');
+    setStatus('status.nofile', 'error');
     return;
   }
   const mode = $('mode').value;
   if (mode === 'graphics' && !hasWebGPU) {
-    setStatus('Este navegador no ofrece WebGPU: usa el modo diagnóstico o un navegador con WebGPU.', 'error');
+    setStatus('status.nowebgpu', 'error');
     return;
   }
   const engine = engines[mode];
   const seconds = Math.max(0, Number($('seconds').value) || 0);
   if (mode === 'diagnostic' && seconds === 0) {
-    setStatus('El modo diagnóstico necesita una duración en segundos.', 'error');
+    setStatus('status.noseconds', 'error');
     return;
   }
   $('run').disabled = true;
@@ -511,7 +554,8 @@ async function start() {
   if (mode === 'graphics') {
     requestAnimationFrame(() => $('screen-card').scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
-  setStatus(`Cargando ${file.name} (${(file.size / 2 ** 20).toFixed(1)} MB)…`);
+  setStatus('status.loading', { name: file.name, mb: (file.size / 2 ** 20).toFixed(1) });
+  globalThis.smgReport?.start({ mode, labelKey: engine.labelKey });
   const worker = new Worker(engine.script);
   document.body.dataset.state = 'running';
   // The renderer stopping on an error is the engine stopping: shown as such, then the worker ends (after the trace
@@ -523,8 +567,7 @@ async function start() {
       // An abort's C stack (web/platform/abort_report_wasm.c): tools/wasm_symbols.py names its functions
       log(`[página] ${text}; pila:\n${stack}`);
     }
-    setStatus(`El renderizador (Aurora) se detuvo por un error: ${text}. El registro incluye los datos para ` +
-              'diagnosticarlo: cópialo con «Copiar el registro».', 'error');
+    setStatus('status.renderer', { text }, 'error');
     document.body.dataset.state = 'error';
     presenter.onFatal = null;
     setTimeout(() => {
@@ -545,10 +588,10 @@ async function start() {
     controls.detach();
     if (!rendererFailed) { // otherwise the renderer's error stays the status: it is why the engine stopped
       if (code === 0) {
-        setStatus('El motor terminó la ejecución (código 0). Consulta el informe en el registro.', 'ok');
+        setStatus('status.done', 'ok');
         document.body.dataset.state = 'done';
       } else {
-        setStatus(`El motor se detuvo con el código ${code}. El motivo aparece en el registro.`, 'error');
+        setStatus('status.exit', { code }, 'error');
         document.body.dataset.state = 'error';
       }
     }
@@ -592,8 +635,7 @@ async function start() {
       log(`[página] el hilo del juego lleva ${((now - watch.beatAt) / 1000).toFixed(0)} s sin llamar al host, pero el ` +
           'host sigue informando: el hilo del juego no responde. Sus informes siguen llegando (líneas «[vigía]»).');
       if (!rendererFailed) {
-        setStatus('El hilo del juego no responde. Los informes del host siguen llegando (líneas «[vigía]» del ' +
-                  'registro): cópialo con «Copiar el registro».', 'error');
+        setStatus('status.hung', 'error');
       }
     }
     for (const line of new TextDecoder().decode(bytes).split('\n')) {
@@ -649,16 +691,20 @@ async function start() {
         globalThis.smgRenderDebug = new Int32Array(data.buffer, data.address, 1);
         break;
       case 'status':
+        // The worker's statuses come with their key (web/shell/boot_worker.post.js); the engine's label in the
+        // page's language. After a renderer failure, its error stays the status.
         if (!rendererFailed) {
-          setStatus(data.text); // after a renderer failure, its error stays the status
+          if (data.key) setStatus(data.key, { ...data.vars, label: t(engine.labelKey) });
+          else setStatus(data.text);
         }
-        loading.status(data.text);
+        loading.status(data.key);
         break;
       case 'error':
         loading.stop();
         readWatch(); // the host's last lines, before the error
         if (data.stack) log(`[página] ${data.text}; pila:\n${data.stack}`);
-        setStatus(data.text, 'error');
+        if (data.key) setStatus(data.key, data.vars || {}, 'error');
+        else setStatus(data.text, 'error');
         document.body.dataset.state = 'error';
         $('run').disabled = false;
         break;
@@ -681,7 +727,7 @@ async function start() {
     if (stack) {
       log(`[página] pila del error:\n${stack}`);
     }
-    setStatus(`El motor se detuvo por un error: ${text}. Copia el registro con «Copiar el registro».`, 'error');
+    setStatus('status.failed', { text }, 'error');
     document.body.dataset.state = 'error';
     presenter.onExit = null;
     controls.detach();
@@ -761,11 +807,11 @@ async function start() {
 
 const missing = requirements();
 if (missing.length) {
-  setStatus('Este navegador o servidor no permite ejecutar el motor. Falta: ' + missing.join('; '), 'error');
+  setStatus('status.missing', { list: missing.join('; ') }, 'error');
   document.body.dataset.state = 'unsupported';
   $('run').disabled = true;
 } else {
-  setStatus('Listo. Selecciona tu copia del juego (.rvz o game.pak) para arrancar el motor.');
+  setStatus('status.ready');
   document.body.dataset.state = 'ready';
 }
 $('run').addEventListener('click', start);

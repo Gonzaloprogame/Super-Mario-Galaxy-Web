@@ -79,7 +79,7 @@
       const shown = Math.round(state.fps);
       value.textContent = String(shown);
       badge.dataset.tier = tierOf(shown);
-      badge.title = `${shown} fotogramas por segundo pintados en la página (último segundo); el juego va a 60 en la consola`;
+      badge.title = t('fps.title', { fps: shown });
       if (!badge.hidden) draw();
     };
 
