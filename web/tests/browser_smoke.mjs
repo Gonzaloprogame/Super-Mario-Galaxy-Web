@@ -169,7 +169,7 @@ await withServer('isolated', async (url) => {
           'bloqueo: el aviso dice las últimas llamadas del juego al host, y hace cuánto (dónde estaba antes de parar)');
     // The live error report (web/shell/report.js): the stall shows the notice, and the report has the stall line; its
     // issue link is GitHub's new-issue form, under the length GitHub takes, and nothing was sent anywhere
-    const notice = await page.evaluate(() => ({ shown: !document.getElementById('report').hidden,
+    const notice = await page.evaluate(() => ({ shown: document.getElementById('report').checkVisibility(),
       kind: document.getElementById('report-kind').dataset.kind, count: globalThis.smgReport.count }));
     check(notice.shown && ['stall', 'watch'].includes(notice.kind) && notice.count >= 1,
           `informe en tiempo real: el bloqueo muestra el aviso (${JSON.stringify(notice)})`);
@@ -196,7 +196,7 @@ await withServer('isolated', async (url) => {
     await page.click('#run');
     await page.waitForFunction(() => /\[vigía\] \[host\] stall:/.test(document.getElementById('log').textContent),
       null, { timeout: 90000 }).catch(() => {});
-    const off = await page.evaluate(() => ({ hidden: document.getElementById('report').hidden,
+    const off = await page.evaluate(() => ({ hidden: !document.getElementById('report').checkVisibility(),
       events: globalThis.smgReport.events.length, stall: /stall:/.test(document.getElementById('log').textContent) }));
     check(!box && off.stall && off.hidden && off.events === 0,
           `informe en tiempo real desactivado: el bloqueo llega al registro pero no hay aviso (${JSON.stringify({ box, ...off })})`);

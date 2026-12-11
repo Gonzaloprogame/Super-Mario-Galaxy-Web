@@ -47,6 +47,17 @@
         this.events.push({ kind, at: (performance.now() - this.startedAt) / 1000, text: text.slice(0, 600) });
       }
       if (this.dismissed.has(kind)) return; // hidden by the user: back only for a new kind of problem
+      // Over the screen when it is shown (also in full screen); without it (the diagnostic mode hides it), under the
+      // status
+      const box = $('report');
+      const frame = document.querySelector('#screen-card:not([hidden]) .frame');
+      if (frame) {
+        if (box.parentElement !== frame) frame.append(box);
+        delete box.dataset.place;
+      } else if (box.dataset.place !== 'page') {
+        $('crash-note').after(box);
+        box.dataset.place = 'page';
+      }
       $('report-count').textContent = t('report.count', { count: this.count });
       $('report-kind').textContent = t(`report.kind.${kind}`);
       $('report-kind').dataset.kind = kind;
