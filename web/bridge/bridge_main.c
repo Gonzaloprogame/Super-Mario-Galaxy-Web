@@ -215,8 +215,8 @@ int smg_bridge_scene_frame_done(void) {
         at = append_points(at, "xfb", kXfbNames, xfb, kXfbPointCount);
         at = append_points(at, "efb", kEfbNames, efb, kEfbPointCount);
         at = append_points(at, "game", kGamePeekNames, game, kGamePeekCount);
-        at += snprintf(sReport + at, sizeof(sReport) - at, ",\"presented\":%u,\"viXfb\":%u", smg_bridge_presented(),
-                       smg_bridge_vi_xfb());
+        at += snprintf(sReport + at, sizeof(sReport) - at, ",\"presented\":%u,\"viXfb\":%u,\"doneEarly\":%u",
+                       smg_bridge_presented(), smg_bridge_vi_xfb(), smg_bridge_done_before_submit());
         snprintf(sReport + at, sizeof(sReport) - at, "}");
         printf("[bridge] %s\n", sReport);
         char status[320];

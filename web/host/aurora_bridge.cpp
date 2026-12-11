@@ -80,6 +80,7 @@ const char* const kPhaseNames[] = {"waiting for the game's stream", "starting a 
 std::atomic<int> g_phase{PhaseWaiting};
 std::atomic<int64_t> g_phaseSinceMs{0};
 std::atomic<uint64_t> g_spansDone{0}, g_markersDone{0}, g_beginRefused{0};
+std::atomic<uint32_t> g_doneBeforeSubmit{0}; // draw-dones answered before their frame was submitted (tests)
 
 // The largest frame each of Aurora's frame buffers has held (its fixed sizes: lib/gfx/resources.hpp), for the report
 std::atomic<uint32_t> g_peakStorage{0}, g_peakUniform{0}, g_peakVerts{0}, g_peakIndices{0}, g_peakTextures{0};
@@ -607,6 +608,17 @@ void* render_main(void*) {
       // phase in the report, apart from submitting and presenting
       set_phase(PhaseDrain);
       aurora::gx::fifo::drain();
+      // The frame's draw-done is answered here, before its readbacks, presentation and submission. At the end of each
+      // frame the game waits for it (MainLoopFramework::endFrame -> GXDrawDone) before writing the next frame's
+      // vertices, matrices and lists: on the console the GPU has read them by then. Here Aurora has too: recording
+      // copies what it reads from the game's memory into its own buffers (vertex and index data, storage, uniforms,
+      // texture uploads), and nothing after this writes the game's memory (the presented XFB's address is only a key
+      // for Aurora's copy). So the game starts its next frame while this one is submitted and presented, instead of
+      // adding both times (docs/PROGRESO_AUTONOMO.md, block 26). The pacing (web/platform/gx_pacing_wasm.c) still
+      // bounds its lead by markers.
+      nebula_game_gx_event(item.finish, item.token);
+      g_markersDone.fetch_add(1, std::memory_order_relaxed);
+      g_doneBeforeSubmit.fetch_add(1, std::memory_order_relaxed);
       set_phase(PhaseEndFrame);
       collect_peeks(stream);
       collect_xfb(xfbStream);
@@ -628,6 +640,7 @@ void* render_main(void*) {
         g_pipelinesQueued.store(stats->queuedPipelines, std::memory_order_relaxed);
       }
       g_frames.fetch_add(1, std::memory_order_release);
+      continue; // answered before the frame's end
     }
     nebula_game_gx_event(item.finish, item.token);
     g_markersDone.fetch_add(1, std::memory_order_relaxed);
@@ -864,6 +877,7 @@ extern "C" uint8_t* smg_bridge_present_memory(void) {
 extern "C" uint32_t smg_bridge_vi_xfb(void) { return g_viXfb.load(std::memory_order_relaxed); }
 
 extern "C" uint32_t smg_bridge_frames(void) { return g_frames.load(std::memory_order_acquire); }
+extern "C" uint32_t smg_bridge_done_before_submit(void) { return g_doneBeforeSubmit.load(std::memory_order_relaxed); }
 
 extern "C" int smg_bridge_set_peeks(const uint16_t (*points)[2], uint32_t count) {
   if (count > MaxPeeks) {

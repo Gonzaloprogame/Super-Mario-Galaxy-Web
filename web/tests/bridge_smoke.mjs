@@ -51,6 +51,11 @@ if (r && !r.error) {
   const x = r.xfb;
   const e = r.efb;
   check(r.frames > 0, `fotogramas GX dibujados por Aurora: ${r.frames}`);
+  // The frame's draw-done is answered once Aurora has read its stream, before the frame is submitted and presented
+  // (web/host/aurora_bridge.cpp, block 26): the game's next frame overlaps this one's end. Every frame drawn so far
+  // was answered that way (the count is read after the frames, so it can be one ahead).
+  check(r.doneEarly >= r.frames && r.doneEarly <= r.frames + 1,
+        `fin de dibujo contestado antes de enviar cada fotograma: ${r.doneEarly} de ${r.frames}`);
   // The frame, as the display copy (GXCopyDisp) left it in the XFB
   check(near(rgb(x.corner), [24, 32, 96]), `XFB esquina = color de borrado (24, 32, 96): ${rgb(x.corner)}`);
   check(near(rgb(x.outside), [24, 32, 96]), `XFB fuera del triángulo = color de borrado: ${rgb(x.outside)}`);
