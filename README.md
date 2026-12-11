@@ -341,7 +341,7 @@ Se guardan en el almacenamiento del navegador para esa página. Si borras los da
 
 ## 🆕 En camino a la 1.0.0 (en la rama, aún sin publicar)
 
-Bloques 26 y 27 de `docs/PROGRESO_AUTONOMO.md`:
+Bloques 26 a 28 de `docs/PROGRESO_AUTONOMO.md`:
 
 - 🌍 **La página en seis idiomas:** español, English, português, français, italiano y deutsch. Sigue el idioma del
   navegador, se cambia con los botones de arriba y se recuerda. El idioma del juego se elige aparte, como antes.
@@ -353,6 +353,11 @@ Bloques 26 y 27 de `docs/PROGRESO_AUTONOMO.md`:
   por su cuenta. Se puede apagar en «Opciones».
 - 🧰 **Herramientas de la comunidad:** [`docs/HERRAMIENTAS_WII.md`](docs/HERRAMIENTAS_WII.md), una lista comprobada de
   repositorios para Wii, GameCube y Galaxy, con su licencia y para qué sirve cada uno.
+- 🔊 **Menos tirones en el sonido:** cuando el juego llega tarde con un bloque de sonido (al cargar, o en equipos
+  lentos), ya no se repite el anterior: se espera al nuevo y la página lo cubre con un pequeño colchón que crece si
+  hace falta, sin chasquidos. Medido en el jardín del castillo: de 33 bloques repetidos a 1, y ningún corte.
+- 🎞️ **Menos tirones en la imagen:** los fotogramas se pintan al ritmo de la pantalla, y la página no hace trabajo
+  pesado cada pocos segundos mientras juegas. El informe de errores cuenta los tirones que veas.
 - ⚡ **Rendimiento:** el juego ya no espera a que cada fotograma se envíe a la GPU, solo a que se lea. En el entorno
   de pruebas no se nota (allí la GPU emulada es el límite); ayuda en equipos donde el render espera al juego.
 

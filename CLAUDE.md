@@ -48,6 +48,9 @@ ninja -C build/all smg_headless_web smg_web gx_bridge gx_replay gx_demo   # solo
 node web/tests/browser_smoke.mjs                     # la página (SMG_SITE=<otra copia> para no usar build/site)
 node web/tests/bridge_smoke.mjs build/site/bridge    # GX -> Aurora
 web/tests/run_index_writer_test.sh                   # índices de Aurora (parche 0027)
+node web/tests/i18n_check.mjs                        # los seis idiomas de la página
+node web/tests/audio_worklet_check.mjs               # el reproductor de sonido de la página
+web/tests/run_os_tests.sh                            # SO de Nebula y servicios del host (sonido, NAND, mando)
 tools/code_index.sh check <archivo>                  # diagnósticos de clangd como wasm32
 ```
 - **Publicar:** hay un worktree de la rama `gh-pages` en `$S/gh-pages`. Copia ahí lo que cambió, haz commit y

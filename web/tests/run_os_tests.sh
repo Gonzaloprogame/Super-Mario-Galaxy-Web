@@ -45,7 +45,7 @@ emcc $FL $LINK "$N/msl/tests/msl_runtime_tests.c" "$N/msl/src/msl_runtime.c" -o 
 emcc -O2 -I$N/include -I"$ROOT/web/host" "$ROOT/web/tests/host_services_test.c" "$ROOT/web/host/host_services.c" \
     -o "$OUT/host_services_tests.js"
 # The console's devices of the web host (Wii Remote, audio interface, NAND).
-emcc -O2 -pthread -sPTHREAD_POOL_SIZE=4 -sEXIT_RUNTIME -I$N/include -I"$ROOT/web/host" \
+emcc -O2 -pthread -sPTHREAD_POOL_SIZE=6 -sEXIT_RUNTIME -I$N/include -I"$ROOT/web/host" \
     "$ROOT/web/tests/console_services_test.c" "$ROOT/web/host/console_services.c" -o "$OUT/console_services_tests.js"
 # The game's sound for the page (web/host/audio_output.cpp, with Nebula's mixer it links): the AI's blocks in the ring.
 emcc -O2 -I$N/include -I"$ROOT/web/host" -c "$ROOT/web/tests/audio_output_test.c" -o "$OUT/audio_output_test.o"

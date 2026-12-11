@@ -8,10 +8,17 @@
 // smg_bridge_present_memory). Marking them read makes the render thread write each frame there and post only which
 // slot ({type: 'frame'}), instead of the rows in the message. A slot rewritten while it is read (its sequence changed)
 // is dropped: presenter.dropped counts them, presenter.sharedFrames the frames painted from the slots.
+// Frames are painted at the screen's refresh (requestAnimationFrame), the latest one only: painting each as it came
+// put two frames in one refresh now and then (one painted and never seen, the next refresh with nothing new: a small
+// jolt) and spent a copy on the frame no one saw. presenter.superseded counts the frames a newer one replaced before
+// the refresh. presenter.hitches counts the jolts seen: gaps between painted frames longer than 40 ms and than 2.5
+// times the usual gap (its running average), for the error report (web/shell/report.js).
 (() => {
   globalThis.smgAttachPresenter = (canvas) => {
     const context = canvas.getContext('2d');
-    const presenter = { frames: 0, width: 0, height: 0, sharedFrames: 0, dropped: 0 };
+    const presenter = { frames: 0, width: 0, height: 0, sharedFrames: 0, dropped: 0, superseded: 0, hitches: 0 };
+    let lastPaint = 0;
+    let usualGap = 0;
     // The slots' layout (web/host/aurora_bridge.cpp): a 16-byte header, then 3 slots of a 16-byte header and the rows
     const HEADER = 16;
     const SLOT_BYTES = HEADER + 640 * 576 * 4;
@@ -34,6 +41,13 @@
         context.putImageData(fill(), 0, 0);
       }
       presenter.frames++;
+      const now = performance.now();
+      if (lastPaint !== 0) {
+        const gap = now - lastPaint;
+        if (usualGap !== 0 && gap > 40 && gap > 2.5 * usualGap) presenter.hitches++;
+        usualGap = usualGap === 0 ? gap : usualGap * 0.95 + Math.min(gap, 200) * 0.05;
+      }
+      lastPaint = now;
       presenter.width = width;
       presenter.height = height;
     };
@@ -61,6 +75,29 @@
       }
       paint(width, height, black, () => image);
       presenter.sharedFrames++;
+    };
+    // The latest frame not painted yet, painted at the next refresh
+    let pending = null;
+    let scheduled = false;
+    const refresh = () => {
+      scheduled = false;
+      const frame = pending;
+      pending = null;
+      if (frame === null) return;
+      if (frame.type === 'frame') {
+        fromSlot(frame);
+      } else {
+        const { width, height, black, pixels } = frame;
+        paint(width, height, black, () => new ImageData(new Uint8ClampedArray(pixels), width, height));
+      }
+    };
+    const queue = (frame) => {
+      if (pending !== null) presenter.superseded++;
+      pending = frame;
+      if (!scheduled) {
+        scheduled = true;
+        requestAnimationFrame(refresh);
+      }
     };
     const channel = new BroadcastChannel('smg-present');
     channel.onmessage = (event) => {
@@ -96,12 +133,7 @@
         }
         return;
       }
-      if (event.data.type === 'frame') {
-        fromSlot(event.data);
-        return;
-      }
-      const { width, height, black, pixels } = event.data;
-      paint(width, height, black, () => new ImageData(new Uint8ClampedArray(pixels), width, height));
+      queue(event.data); // a frame: in a slot ({type: 'frame'}) or its rows in the message
     };
     globalThis.smgPresenter = presenter;
     return presenter;

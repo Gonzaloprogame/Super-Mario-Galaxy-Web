@@ -176,7 +176,8 @@ await withServer('isolated', async (url) => {
     await page.click('#report-view');
     const shown = await page.evaluate(() => ({ open: document.getElementById('report-dialog').open,
       text: document.getElementById('report-text').textContent, href: document.getElementById('report-issue').href }));
-    check(shown.open && /stall: no GX from the game/.test(shown.text) && /Últimas líneas del registro/.test(shown.text),
+    check(shown.open && /stall: no GX from the game/.test(shown.text) && /Últimas líneas del registro/.test(shown.text) &&
+          /tirones \(huecos largos entre fotogramas\): \d+/.test(shown.text),
           'informe en tiempo real: «Ver informe» abre el informe con la línea del bloqueo y el final del registro');
     check(shown.href.startsWith('https://github.com/gonzaloprogame/Super-Mario-Galaxy-Web/issues/new?title=') &&
           shown.href.length <= 7500 && decodeURIComponent(shown.href).includes('stall: no GX'),
@@ -466,6 +467,14 @@ await withServer('isolated', async (url) => {
       channel.postMessage({ type: 'frame', width: 8, height: 4, black: 0, slot: 1, sequence: 8 });
       await new Promise((r) => setTimeout(r, 300));
       const after = { frames: p.frames, dropped: p.dropped };
+      // Two frames in the same moment: only the latest is painted, at the screen's refresh (requestAnimationFrame)
+      const twice = { frames: p.frames, superseded: p.superseded };
+      const solid = new Uint8Array(8 * 4 * 4).fill(30);
+      channel.postMessage({ width: 8, height: 4, black: 0, pixels: solid.slice().buffer });
+      channel.postMessage({ width: 8, height: 4, black: 0, pixels: solid.slice().buffer });
+      await new Promise((r) => setTimeout(r, 300));
+      twice.painted = p.frames - twice.frames;
+      twice.replaced = p.superseded - twice.superseded;
       // The frame-rate badge (web/shell/fps.js): about 30 frames a second posted for 1.6 s, read while they arrive
       const badge = document.getElementById('fps');
       const pixels = new Uint8Array(8 * 4 * 4).fill(90);
@@ -484,7 +493,7 @@ await withServer('isolated', async (url) => {
       fps.toggled = { hidden: badge.hidden, pressed: document.getElementById('fps-toggle').getAttribute('aria-pressed') };
       document.getElementById('fps-toggle').click();
       fps.back = badge.hidden === false;
-      return { engine, marked, before, pixel, painted, after, fps };
+      return { engine, marked, before, pixel, painted, after, fps, twice };
     }),
   });
   check(f.after && f.after.engine && f.after.engine.shared && f.after.engine.marked === 1,
@@ -495,6 +504,8 @@ await withServer('isolated', async (url) => {
         `fotogramas en memoria compartida: uno anunciado por su hueco se pinta desde allí (${JSON.stringify(f.after && { pixel: f.after.pixel, painted: f.after.painted })})`);
   check(f.after && f.after.after.frames === f.after.painted.frames && f.after.after.dropped === f.after.before.dropped + 1,
         `fotogramas en memoria compartida: uno cuyo hueco se reescribió se descarta (${JSON.stringify(f.after && f.after.after)})`);
+  check(f.after && f.after.twice.painted === 1 && f.after.twice.replaced === 1,
+        `fotogramas: dos que llegan a la vez se pintan una sola vez, en el refresco de la pantalla (${JSON.stringify(f.after && f.after.twice)})`);
   const rate = f.after && f.after.fps;
   check(rate && rate.shown && rate.value > 0 && Math.abs(rate.value - rate.rate) <= 8 && rate.points > 0,
         `contador de fps: se ve y da los fotogramas pintados por segundo (${JSON.stringify(rate)})`);

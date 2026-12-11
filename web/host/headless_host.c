@@ -331,6 +331,11 @@ static _Atomic uint64_t sInServiceSince;
     } while (0)
 #define SERVICE_LEAVE() atomic_store(&sInService, (const char*)NULL)
 
+/* For the audio interface's count of the blocks the game was late with (web/host/console_services.c) */
+const char* smg_host_service_now(void) {
+    return atomic_load(&sInService);
+}
+
 /* ---- services ---- */
 
 /* One line of the game's reports (OSReport) or of Nebula's log, without its newline (nebula_game_api.h): ended here,
@@ -1051,11 +1056,18 @@ static void report(void) {
     host_log(
             "[host] report: retraces %" PRIu64 ", frames %" PRIu64 ", GX %" PRIu64 " bytes in %" PRIu64
             " spans, PE markers %u, disc reads %" PRIu64 " (%" PRIu64 " bytes, %" PRIu64 " ms), NAND requests %" PRIu64 " (%" PRIu64
-            " failed), Wii Remote reports %" PRIu64 ", audio blocks %" PRIu64 ", stage '%s'\n",
+            " failed), Wii Remote reports %" PRIu64 ", audio blocks %" PRIu64 " (the game late with %" PRIu64
+            ": waited for %" PRIu64 ", %" PRIu64 " taken again, slowest latch %.1f ms), stage '%s'\n",
             atomic_load(&sRetraces), atomic_load(&sFrames), atomic_load(&sGxBytes), atomic_load(&sGxSpans),
             atomic_load(&sPeMarkers), atomic_load(&sDiscReads), atomic_load(&sDiscBytes), atomic_load(&sDiscMicros) / 1000,
             console.nand_requests,
-            console.nand_failures, console.wpad_reports, console.ai_blocks, sStage);
+            console.nand_failures, console.wpad_reports, console.ai_blocks, console.ai_late, console.ai_waits, console.ai_repeats,
+            console.ai_latch_max_us / 1000.0, sStage);
+    if (console.ai_repeats != 0) {
+        char where[512];
+        smg_console_ai_repeats_where(where, sizeof(where));
+        host_log("[host] audio blocks taken again, by where the game's thread was: %s\n", where);
+    }
 #if defined(SMG_HOST_AURORA)
     char peaks[256];
     smg_bridge_buffer_peaks(peaks, sizeof(peaks));

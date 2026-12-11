@@ -65,8 +65,42 @@ void nebula_game_wpad_shake(uint32_t chan, uint32_t held) {
     (void)held;
 }
 
+/* The game's audio thread, as JAudio's updateDac: each AI interrupt latches the next block (AIInitDMA), here after
+   sLatchDelayMs (sLateOnceMs, for the next one only), or never while sNeverLatch is set */
+static pthread_mutex_t sGameLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t sGameWake = PTHREAD_COND_INITIALIZER;
+static int sAsked;
+static atomic_int sLateOnceMs, sNeverLatch;
+
 void nebula_game_ai_interrupt(void) {
     atomic_fetch_add(&sInterrupts, 1);
+    pthread_mutex_lock(&sGameLock);
+    sAsked++;
+    pthread_cond_signal(&sGameWake);
+    pthread_mutex_unlock(&sGameLock);
+}
+
+static void* game_audio_main(void* arg) {
+    (void)arg;
+    uint32_t block = 0;
+    for (;;) {
+        pthread_mutex_lock(&sGameLock);
+        while (sAsked == 0) {
+            pthread_cond_wait(&sGameWake, &sGameLock);
+        }
+        sAsked--;
+        pthread_mutex_unlock(&sGameLock);
+        if (atomic_load(&sNeverLatch)) {
+            continue;
+        }
+        const int late = atomic_exchange(&sLateOnceMs, 0);
+        if (late) {
+            sleep_ms(late);
+        }
+        block = (block + 1) % 3; /* JAudio's three DMA buffers */
+        smg_console_ai_dma(NULL, 0x10000000 + block * 640, 640);
+    }
+    return NULL;
 }
 
 /* One NAND request, waited for */
@@ -241,7 +275,10 @@ int main(void) {
         check(n == 6 && !exact && r[2] == 0x0C, "report 0x31: buttons and accelerometer only");
     }
 
-    /* Audio interface: 640-byte blocks at 32 kHz (5 ms each) */
+    /* Audio interface: 640-byte blocks at 32 kHz (5 ms each), the game latching the next at each interrupt */
+    pthread_t game;
+    pthread_create(&game, NULL, game_audio_main, NULL);
+    SmgConsoleCounters c0, c1, c2, c3;
     smg_console_ai_control(NULL, NEBULA_AI_RATE, 32000);
     smg_console_ai_dma(NULL, 0x10000000, 640);
     sleep_ms(50);
@@ -251,11 +288,43 @@ int main(void) {
     const int interrupts = atomic_load(&sInterrupts);
     printf("     %d interrupts in 500 ms\n", interrupts);
     check(interrupts >= 80 && interrupts <= 115, "audio: an interrupt every 5 ms (a block's length)");
+    smg_console_counters(&c0);
+    check(c0.ai_repeats == 0 && c0.ai_waits == 0, "audio: a game on time: no block taken twice, no wait");
+
+    /* The game late once (12 ms for a 5 ms block): the AI waits for its block instead of taking the last one again */
+    atomic_store(&sLateOnceMs, 12);
+    sleep_ms(100);
+    smg_console_counters(&c1);
+    printf("     late %llu, waits %llu, repeats %llu, slowest latch %llu us\n", (unsigned long long)(c1.ai_late - c0.ai_late),
+           (unsigned long long)(c1.ai_waits - c0.ai_waits), (unsigned long long)(c1.ai_repeats - c0.ai_repeats),
+           (unsigned long long)c1.ai_latch_max_us);
+    check(c1.ai_waits > c0.ai_waits && c1.ai_repeats == c0.ai_repeats && c1.ai_late > c0.ai_late &&
+              c1.ai_latch_max_us >= 10000,
+          "audio: a late block is waited for, not replaced by the last one (counted late, with its delay)");
+
+    /* A game that latches nothing more: after the wait's limit (100 ms) the last block is taken again, and the report
+       says where the game's thread was */
+    atomic_store(&sNeverLatch, 1);
+    const int before = atomic_load(&sInterrupts);
+    sleep_ms(350);
+    smg_console_counters(&c2);
+    const int during = atomic_load(&sInterrupts) - before;
+    char where[128];
+    smg_console_ai_repeats_where(where, sizeof(where));
+    printf("     %d interrupts in 350 ms; taken again %llu (%s)\n", during,
+           (unsigned long long)(c2.ai_repeats - c1.ai_repeats), where);
+    check(c2.ai_repeats - c1.ai_repeats >= 2 && during <= 6,
+          "audio: with no new block, the last one again only after waiting 100 ms each time");
+    check(strstr(where, "the game's own code") != NULL, "audio: the repeated blocks say where the game's thread was");
+
+    /* Stopped while it waits: the wait ends, and nothing more is taken */
     smg_console_ai_control(NULL, NEBULA_AI_STOP, 0);
     sleep_ms(20);
     const int stopped = atomic_load(&sInterrupts);
-    sleep_ms(100);
-    check(atomic_load(&sInterrupts) == stopped, "audio: none once stopped");
+    sleep_ms(150);
+    smg_console_counters(&c3);
+    check(atomic_load(&sInterrupts) == stopped && c3.ai_blocks == (uint64_t)stopped,
+          "audio: none once stopped, even while it waited for a block");
 
     printf(failures ? "%d failed\n" : "all passed\n", failures);
     return failures ? 1 : 0;

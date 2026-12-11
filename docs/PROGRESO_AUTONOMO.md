@@ -53,7 +53,8 @@ del usuario, NAND, capturas y registros, que no se suben nunca). **Una sesión n
   vídeos.
 - **Después de la rc.3 (2026-12-11), bloques 26 y 27, en la rama sin publicar:** fin de dibujo adelantado; la
   página en seis idiomas, con más movimiento y con aviso de errores en tiempo real; `docs/HERRAMIENTAS_WII.md`.
-  Pruebas: `browser_smoke` 78/78, `bridge_smoke` todas, `i18n_check` todas.
+  Pruebas: `browser_smoke` 79/79, `bridge_smoke`, `i18n_check`, `audio_worklet_check` y `run_os_tests.sh`, todas.
+  Bloque 28: los tirones del sonido (el AI espera al bloque tarde; colchón adaptable en la página) y de la imagen.
 - **Siguiente:**
   1. La partida real del usuario (`docs/PRUEBA_DE_PARTIDA.md`). Al acabar los créditos el juego debe mostrar avisos
      (piden A), guardar y volver al título; si se queda en negro, el PC no mantuvo los 60 fps en los créditos (bloque
@@ -896,3 +897,47 @@ Lo pidió el usuario antes de la versión final.
     nuevo en GitHub ya relleno (el usuario lo envía o no). Nunca se envía nada solo.
   - Prueba: en `browser_smoke`, el bloqueo de prueba muestra el aviso, el informe trae la línea del bloqueo y el
     enlace es el del formulario con menos de 7 500 caracteres; con la opción apagada no hay aviso.
+
+### Bloque 28: los tirones del sonido y de la imagen; la issue #2 (2026-12-11)
+
+El usuario: «hay mini tirones que molestan demasiado, y más por el audio», y la issue #2 (el informe en tiempo real,
+desde un móvil Android).
+
+- **La issue #2:** un `stall` a los 12 s, antes de la primera escena. El hilo de render pasó 6,2 s empezando un
+  fotograma (`aurora_begin_frame`) justo después de precargar 163 shaders: lo más probable es que la GPU del móvil
+  los compilara de verdad en ese momento. El juego siguió solo a los 7 s (`the game's stream resumed after 7 s`).
+  No es un cuelgue; es un coste de arranque en ese móvil. El informe no decía que se recuperó: ahora sí (línea
+  `resumed` en los avisos).
+- **Cómo va el sonido:** el hilo del AI (`web/host/console_services.c`) toma cada 17,5 ms el bloque que el juego dejó
+  preparado y lanza la interrupción. Con ella, el hilo de sonido del juego (JAudio, `updateDac`) deja preparado el
+  siguiente: un solo bloque de margen. Aquí los hilos del juego comparten uno (Nebula), y las interrupciones llegan
+  cuando el juego llama al sistema; un servicio del host que bloquea (leer el disco) los para a todos.
+- **Medida** (contadores nuevos: bloques tomados otra vez, retrasos, dónde estaba el hilo del juego; y en la página,
+  veces sin sonido y fotogramas saltados, en las dos palabras libres de la cabecera del anillo). Jardín del castillo,
+  con gráficos, 1 200 fotogramas:
+  - antes: 33 bloques repetidos (un tirón que se oye cada uno), todos al cargar la escena: 22 en el código del juego,
+    6 dentro de `disc_read`; el peor, 80,8 ms tarde. El reproductor de la página nunca se quedó sin sonido. En un
+    móvil, con la CPU más lenta, los retrasos serán más largos y también durante el juego.
+- **Arreglos:**
+  - El AI espera al bloque nuevo (hasta 100 ms) en vez de repetir el anterior; el calendario se mantiene, así que
+    después toma los siguientes antes hasta ir a tiempo. En la consola el AI repetiría el bloque; aquí el retraso es
+    cosa del port, no del juego.
+  - El reproductor de la página (`web/shell/audio_worklet.js`): colchón de 48 ms que crece 32 ms cada vez que se queda
+    sin sonido (hasta 192 ms) y baja tras un minuto tranquilo; corrige la velocidad ±0,5 % en vez de saltar; se apaga
+    y vuelve con fundidos de unos 3 ms (sin chasquidos); empieza desde el colchón (nunca más atrás de la imagen que el
+    colchón).
+  - La imagen: los fotogramas se pintan en el refresco de la pantalla (`requestAnimationFrame`), solo el último. Antes
+    se pintaban al llegar, y dos en el mismo refresco dejaban uno sin ver y el siguiente refresco sin nada nuevo.
+  - La traza de la sesión ya no copia todo el texto del registro cada 5 s (megabytes tras una hora, en el hilo que
+    pinta): toma las últimas líneas de la lista.
+  - El informe trae los tirones de imagen (huecos entre fotogramas de más de 40 ms y de 2,5 veces lo normal).
+- **Resultado, mismo recorrido:** 15 424 bloques, 52 esperas, **1 repetido** (un retraso de 121,8 ms, más que el
+  límite), 0 veces sin sonido, 0 saltados. El render, igual (53 fotogramas cada 10 s, antes 51).
+- **Pruebas:**
+  - `console_services_test`: un juego que llega tarde una vez no repite bloque y se cuenta; uno que no prepara nada
+    repite solo tras 100 ms y dice dónde estaba; parar mientras espera.
+  - `web/tests/audio_worklet_check.mjs`: el reproductor con tiempo simulado. Con el reproductor anterior fallan 7 de 9:
+    el corte daba un salto de 0,28 en la onda, un chasquido.
+  - `browser_smoke`: dos fotogramas a la vez se pintan una sola vez; el informe trae los tirones.
+- **Pendiente:** medirlo en el móvil del usuario; el informe en tiempo real ahora trae los contadores de sonido y de
+  tirones para eso.

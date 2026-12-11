@@ -113,10 +113,12 @@ extern "C" void smg_audio_stats(char* out, size_t size) {
     const auto& s = g_mixer.stats();
     snprintf(out, size,
              "frames %llu, subframes %llu, channel renders %llu, ADPCM blocks %llu, streams %llu, unresolved reads %llu; "
-             "ring: %d frames written, %d read, %d blocks dropped",
+             "ring: %d frames written, %d read, %d blocks dropped; the page's player ran dry %d times and skipped %d frames",
              static_cast<unsigned long long>(s.frames), static_cast<unsigned long long>(s.subframes),
              static_cast<unsigned long long>(s.channel_renders), static_cast<unsigned long long>(s.adpcm_blocks),
              static_cast<unsigned long long>(s.stream_renders), static_cast<unsigned long long>(s.unresolved_reads),
              std::atomic_ref<std::int32_t>{g_ring.write}.load(std::memory_order_relaxed),
-             std::atomic_ref<std::int32_t>{g_ring.read}.load(std::memory_order_relaxed), g_ring.dropped);
+             std::atomic_ref<std::int32_t>{g_ring.read}.load(std::memory_order_relaxed), g_ring.dropped,
+             std::atomic_ref<std::int32_t>{g_ring.dry}.load(std::memory_order_relaxed),
+             std::atomic_ref<std::int32_t>{g_ring.skipped}.load(std::memory_order_relaxed));
 }

@@ -12,11 +12,16 @@
 #include <time.h>
 
 static _Atomic uint64_t sWpadReports, sWpadSamples, sAiBlocks, sNandRequests, sNandFailures;
+static _Atomic uint64_t sAiRepeats, sAiLate, sAiLatchMaxUs, sAiWaits;
 
 void smg_console_counters(SmgConsoleCounters* out) {
     out->wpad_reports = atomic_load(&sWpadReports);
     out->wpad_samples = atomic_load(&sWpadSamples);
     out->ai_blocks = atomic_load(&sAiBlocks);
+    out->ai_repeats = atomic_load(&sAiRepeats);
+    out->ai_late = atomic_load(&sAiLate);
+    out->ai_latch_max_us = atomic_load(&sAiLatchMaxUs);
+    out->ai_waits = atomic_load(&sAiWaits);
     out->nand_requests = atomic_load(&sNandRequests);
     out->nand_failures = atomic_load(&sNandFailures);
 }
@@ -238,6 +243,59 @@ static pthread_mutex_t sAiLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t sAiWake = PTHREAD_COND_INITIALIZER;
 static uint32_t sAiStart, sAiSize, sAiRate = 32000;
 static int sAiRunning;
+/* How late the game is with its sound (under sAiLock): each latch counted, and when the AI interrupt that asks for the
+   next one was raised (0: none waiting), with the length of the block taken then */
+static uint64_t sAiLatches, sAiRaisedNs, sAiBlockNs;
+/* The longest the AI waits for a late block before it plays the last one again */
+enum { kAiWaitMs = 100 };
+/* Where the game's thread was at each block taken again (under sAiLock) */
+enum { kRepeatPlaces = 8 };
+static struct {
+    const char* name;
+    uint64_t count;
+} sAiRepeatPlaces[kRepeatPlaces];
+
+/* Without the host's service tracking (a host that has none): the game's own code */
+__attribute__((weak)) const char* smg_host_service_now(void) {
+    return NULL;
+}
+
+static void note_repeat_place(void) {
+    const char* where = smg_host_service_now();
+    if (where == NULL) {
+        where = "the game's own code";
+    }
+    for (int i = 0; i < kRepeatPlaces; ++i) {
+        if (sAiRepeatPlaces[i].name == NULL) {
+            sAiRepeatPlaces[i].name = where;
+        }
+        if (sAiRepeatPlaces[i].name == where) {
+            sAiRepeatPlaces[i].count++;
+            return;
+        }
+    }
+}
+
+void smg_console_ai_repeats_where(char* out, size_t size) {
+    size_t used = 0;
+    out[0] = 0;
+    pthread_mutex_lock(&sAiLock);
+    for (int i = 0; i < kRepeatPlaces && sAiRepeatPlaces[i].name != NULL && used < size; ++i) {
+        const int n = snprintf(out + used, size - used, "%s%s %llu", used ? "; " : "", sAiRepeatPlaces[i].name,
+                               (unsigned long long)sAiRepeatPlaces[i].count);
+        used += n > 0 ? (size_t)n : 0;
+    }
+    pthread_mutex_unlock(&sAiLock);
+    if (used == 0 && size > 4) {
+        snprintf(out, size, "none");
+    }
+}
+
+static uint64_t now_ns(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
+}
 
 /* Where each block the AI takes goes to be heard (web/host/audio_output.cpp, in the engine with sound); nowhere
    without it */
@@ -252,6 +310,17 @@ void smg_console_ai_dma(void* user, uint32_t start, uint32_t size) {
     pthread_mutex_lock(&sAiLock);
     sAiStart = start;
     sAiSize = size;
+    sAiLatches++;
+    if (sAiRaisedNs != 0) {
+        const uint64_t waited = now_ns() - sAiRaisedNs;
+        sAiRaisedNs = 0;
+        if (waited > sAiBlockNs) {
+            atomic_fetch_add(&sAiLate, 1);
+        }
+        if (waited / 1000 > atomic_load(&sAiLatchMaxUs)) {
+            atomic_store(&sAiLatchMaxUs, waited / 1000);
+        }
+    }
     pthread_cond_signal(&sAiWake);
     pthread_mutex_unlock(&sAiLock);
 }
@@ -274,6 +343,7 @@ static void* ai_main(void* arg) {
     (void)arg;
     struct timespec next;
     int scheduled = 0;
+    uint64_t lastLatch = 0;
     for (;;) {
         pthread_mutex_lock(&sAiLock);
         if (!(sAiRunning && sAiSize != 0)) {
@@ -283,9 +353,39 @@ static void* ai_main(void* arg) {
             }
             scheduled = 0;
         }
+        if (scheduled && sAiLatches == lastLatch) {
+            /* The game has latched no new block since the last one taken: its audio thread is late (here the game's
+               threads share one thread, and a host service that blocks, a disc read, holds them all). The console's
+               AI would play the same block again, which is heard as a jolt; this waits for the new one instead, up
+               to kAiWaitMs. The page's player covers the wait with the sound it holds, and the schedule, kept, takes
+               the next blocks sooner until it is back on time. */
+            struct timespec limit;
+            clock_gettime(CLOCK_REALTIME, &limit);
+            advance(&limit, (int64_t)kAiWaitMs * 1000000);
+            int timedOut = 0;
+            while (sAiRunning && sAiLatches == lastLatch && !timedOut) {
+                timedOut = pthread_cond_timedwait(&sAiWake, &sAiLock, &limit) != 0;
+            }
+            if (!sAiRunning) {
+                pthread_mutex_unlock(&sAiLock);
+                continue; /* stopped while waiting */
+            }
+            if (sAiLatches != lastLatch) {
+                atomic_fetch_add(&sAiWaits, 1);
+            }
+        }
         const uint32_t start = sAiStart;
         const uint64_t size = sAiSize;
         const uint64_t rate = sAiRate != 0 ? sAiRate : 32000;
+        if (scheduled && sAiLatches == lastLatch) {
+            atomic_fetch_add(&sAiRepeats, 1); /* the same block again: the game has latched no new one since */
+            note_repeat_place();
+        }
+        lastLatch = sAiLatches;
+        if (sAiRaisedNs == 0) {
+            sAiRaisedNs = now_ns(); /* the interrupt below asks for the next block */
+        }
+        sAiBlockNs = size / 4 * 1000000000ull / rate;
         pthread_mutex_unlock(&sAiLock);
         if (!scheduled) {
             clock_gettime(CLOCK_MONOTONIC, &next);

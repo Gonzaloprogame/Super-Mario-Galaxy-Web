@@ -59,10 +59,22 @@ typedef struct {
     uint64_t wpad_reports;
     uint64_t wpad_samples; /* the game's reads of its remotes: one a frame of its main loop */
     uint64_t ai_blocks;
+    /* The game late with its sound: a block the AI took again because the game had latched no new one since (its audio
+       thread had not run updateDac in time), the latches that came more than a block after their interrupt, and the
+       slowest of them (microseconds) */
+    uint64_t ai_repeats;
+    uint64_t ai_late;
+    uint64_t ai_latch_max_us;
+    uint64_t ai_waits; /* the times the AI waited for a late block instead of playing the last one again */
     uint64_t nand_requests;
     uint64_t nand_failures; /* results other than NAND_RESULT_OK or a count (a missing file is one) */
 } SmgConsoleCounters;
 void smg_console_counters(SmgConsoleCounters* out);
+/* Where the game's thread was each time the AI took a block again (the host service it was inside, or the game's own
+   code), as "name N; name N" */
+void smg_console_ai_repeats_where(char* out, size_t size);
+/* The host service the game's thread is inside now, or NULL (web/host/headless_host.c) */
+const char* smg_host_service_now(void);
 
 #ifdef __cplusplus
 }

@@ -20,7 +20,8 @@ typedef struct {
     int32_t write;
     int32_t read;
     int32_t dropped;  /* blocks dropped because the page did not read */
-    int32_t reserved[2];
+    int32_t dry;      /* the page's: times its player ran out of samples (a gap in the sound) */
+    int32_t skipped;  /* the page's: frames it skipped to stay close to the picture */
     int16_t samples[SMG_AUDIO_RING_FRAMES * 2];
 } SmgAudioRing;
 
