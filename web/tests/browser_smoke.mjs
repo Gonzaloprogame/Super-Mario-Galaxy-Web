@@ -286,6 +286,34 @@ await withServer('isolated', async (url) => {
       const screen = await page.locator('#screen').boundingBox();
       await page.mouse.move(screen.x + screen.width * 0.75, screen.y + screen.height * 0.25);
       results.pointer = await words();
+      // A click right after the pointer moved: the pointer goes at once, A only once it has been still a while (the
+      // game's menu buttons take A once they are pointed at, a frame or more later). A sampler in the page records
+      // the words every few ms.
+      const sample = () => page.evaluate(() => {
+        globalThis.samples = [];
+        const t0 = performance.now();
+        globalThis.sampler = setInterval(() => globalThis.samples.push(
+          [performance.now() - t0, smgControls.words[0], smgControls.words[4]]), 4);
+      });
+      const samples = () => page.evaluate(() => { clearInterval(globalThis.sampler); return globalThis.samples; });
+      await sample();
+      await page.mouse.move(screen.x + screen.width * 0.25, screen.y + screen.height * 0.75);
+      await page.mouse.down();
+      await page.waitForTimeout(400);
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+      results.jumpClick = await samples();
+      await page.waitForTimeout(300);
+      await page.mouse.down();
+      results.stillClick = await words();
+      await page.mouse.up();
+      results.stillReleased = await words();
+      await sample();
+      await page.mouse.move(screen.x + screen.width * 0.75, screen.y + screen.height * 0.75);
+      await page.mouse.down();
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+      results.jumpTap = await samples();
       // A gamepad in the standard mapping (the Gamepad API, stubbed): A and LT held, the left stick up and to the right,
       // the right stick to the left for a while; then all released
       await page.evaluate(() => {
@@ -319,6 +347,23 @@ await withServer('isolated', async (url) => {
   check(k.touchB[0] === 0x0400, `controles: el botón B de la pantalla pulsa B (${k.touchB[0]})`);
   check(k.pointer[3] === 1 && Math.abs(k.pointer[4] - 5000) < 100 && Math.abs(k.pointer[5] + 5000) < 100,
         `controles: el puntero sigue al ratón sobre la pantalla (${k.pointer.slice(3, 6)})`);
+  {
+    const at = (list, test) => (list.find(test) || [Infinity])[0];
+    const moved = at(k.jumpClick, ([, , x]) => x < -4000);
+    const pressed = at(k.jumpClick, ([, b]) => b & 0x0800);
+    const end = k.jumpClick[k.jumpClick.length - 1];
+    check(Number.isFinite(moved) && Number.isFinite(pressed) && pressed - moved >= 100 && !(end[1] & 0x0800),
+          `controles: un clic justo tras mover el puntero manda A después, con el puntero ya quieto ` +
+          `(puntero a los ${Math.round(moved)} ms, A a los ${Math.round(pressed)} ms, suelto al final: ${!(end[1] & 0x0800)})`);
+    check((k.stillClick[0] & 0x0800) && !(k.stillReleased[0] & 0x0800),
+          `controles: con el puntero quieto, el clic pulsa A al momento y lo suelta (${k.stillClick[0]}, ${k.stillReleased[0]})`);
+    const tapMoved = at(k.jumpTap, ([, , x]) => x > 4000);
+    const tapPressed = at(k.jumpTap, ([, b]) => b & 0x0800);
+    const tapEnd = k.jumpTap[k.jumpTap.length - 1];
+    check(Number.isFinite(tapPressed) && tapPressed - tapMoved >= 100 && !(tapEnd[1] & 0x0800),
+          `controles: un clic rápido tras mover el puntero no se pierde: A llega luego y se suelta ` +
+          `(puntero a los ${Math.round(tapMoved)} ms, A a los ${Math.round(tapPressed)} ms)`);
+  }
   check(k.padCount === 1 && k.pad[0] === (0x0800 | 0x2000) && k.pad[1] > 40 && k.pad[2] > 40,
         `mando: A y LT pulsan A y Z, la palanca izquierda mueve la del Nunchuk (${k.pad.slice(0, 3)})`);
   check(k.pad[3] === 1 && k.pad[4] < k.pointer[4] - 1000,

@@ -12,6 +12,7 @@
 //   mode graphics|diagnostic, frames N, hang S   for this segment (diagnostic, 600 and 600 by default)
 //   play SEED               presses buttons during the segment (galaxy_tour --play): for screens that wait for one
 //   play_from_scene STAGE   with play, only once the game enters that scene (galaxy_tour --play-from-scene)
+//   shots_every S           a screenshot every S seconds as well (galaxy_tour --shots-every)
 // Output: <out>/NN/ (galaxy_tour's report, log and screenshots: game data, kept out of the repository) and
 // <out>/route.md, the table of segments.
 import { spawnSync } from 'node:child_process';
@@ -45,6 +46,7 @@ const segments = readFileSync(args.route, 'utf8').split(/^---\s*$/m).map((text, 
     else if ((m = /^hang (\d+)$/.exec(line))) segment.hang = m[1];
     else if ((m = /^play (\d+)$/.exec(line))) segment.play = m[1];
     else if ((m = /^play_from_scene (\S+)$/.exec(line))) segment.playFromScene = m[1];
+    else if ((m = /^shots_every (\d+)$/.exec(line))) segment.shotsEvery = m[1];
     else segment.lines.push(line);
   }
   return segment;
@@ -64,6 +66,7 @@ for (const segment of segments) {
   if (args.nand) tourArgs.push('--nand', args.nand);
   if (segment.play) tourArgs.push('--play', segment.play);
   if (segment.playFromScene) tourArgs.push('--play-from-scene', segment.playFromScene);
+  if (segment.shotsEvery) tourArgs.push('--shots-every', segment.shotsEvery);
   if (args.site) tourArgs.push('--site', args.site);
   const started = Date.now();
   console.log(`segmento ${segment.index}: ${segment.title || segment.lines[0]} (${segment.mode})`);

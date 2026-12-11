@@ -11,6 +11,7 @@
 //        [--hang 180] [--port 18790] [--site build/site] [--mode graphics|diagnostic] [--debug-port N]
 // --debug-port: Chromium's remote debugging port, for a profiler during a hang (scratchpad tools, not here).
 // --play-from-scene <Stage>: with --play, the presses start only when the game enters that scene.
+// --shots-every <seconds>: besides the stop's screenshot, one every that many seconds (to see where a long stop is).
 // --play <seed>: plays badly during each stop (the keyboard: the stick in changing directions, A, B, shake, Z, C), to
 // run the stages' gameplay code (moving, colliding, enemies) and not only their loading. The same seed, the same
 // presses. It proves nothing about a stage being playable: it looks for what stops the engine while it is played.
@@ -243,10 +244,16 @@ try {
       lastFullLog = Date.now();
       writeFileSync(join(args.out, 'log_full.txt'), lines.join('\n'));
     }
-    // One screenshot per stop, once its stage has drawn for a while
-    if (current && !current.shot && current.drew && Date.now() - current.since > 60000) {
+    // One screenshot per stop, once its stage has drawn for a while; with --shots-every, one every N seconds too
+    const every = Number(args['shots-every'] || 0) * 1000;
+    const dueShot = current && current.drew && (!current.shot ? Date.now() - current.since > 60000 :
+      every > 0 && Date.now() - current.shotAt >= every);
+    if (dueShot) {
+      const first = !current.shot;
       current.shot = true;
-      const name = current.stop.replace(/[^A-Za-z0-9_-]/g, '_');
+      current.shotAt = Date.now();
+      const name = current.stop.replace(/[^A-Za-z0-9_-]/g, '_') +
+        (first ? '' : `_${String(Math.round((Date.now() - current.since) / 1000)).padStart(5, '0')}s`);
       const url = await page.evaluate(() => document.getElementById('screen').toDataURL('image/png'));
       writeFileSync(join(args.out, 'shots', `${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
     }
