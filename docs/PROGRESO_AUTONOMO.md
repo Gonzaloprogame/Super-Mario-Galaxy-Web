@@ -51,6 +51,9 @@ del usuario, NAND, capturas y registros, que no se suben nunca). **Una sesión n
 - **Versión 1.0.0-rc.3 (2026-12-11), bloque 25:** el arreglo del puntero de los menús; el final comprobado a toda
   velocidad hasta el guardado y el título (parte C hecha, hito 7 al 75 %); los hosts de diagnóstico decodifican los
   vídeos.
+- **Después de la rc.3 (2026-12-11), bloques 26 y 27, en la rama sin publicar:** fin de dibujo adelantado; la
+  página en seis idiomas, con más movimiento y con aviso de errores en tiempo real; `docs/HERRAMIENTAS_WII.md`.
+  Pruebas: `browser_smoke` 78/78, `bridge_smoke` todas, `i18n_check` todas.
 - **Siguiente:**
   1. La partida real del usuario (`docs/PRUEBA_DE_PARTIDA.md`). Al acabar los créditos el juego debe mostrar avisos
      (piden A), guardar y volver al título; si se queda en negro, el PC no mantuvo los 60 fps en los créditos (bloque
