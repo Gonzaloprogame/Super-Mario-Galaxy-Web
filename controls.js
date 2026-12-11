@@ -43,6 +43,11 @@
     let touchStick = null; // [x, y] while the touch stick is held
     let padStick = null; // [x, y] while a gamepad's left stick is out of its dead zone
     const pointer = { on: false, x: 0, y: 0 };
+    const pointerRest = { x: 0, y: 0 }; // where the pointer last stopped
+    let pointerMovedAt = -Infinity;     // when it last moved more than POINTER_JUMP from there
+    const POINTER_JUMP = 0.02;          // 1 % of the screen
+    const POINTER_SETTLE_MS = 150;      // over 2 game frames even at 15 fps: the menu sees the pointer before A
+    const POINTER_TAP_MS = 60;          // a press released before its A went out is held this long
 
     const write = () => {
       if (!view) return;
@@ -70,7 +75,29 @@
       Atomics.store(view, WORD.SHAKE, shake);
     };
     const press = (source, buttons, shake = 0) => { held.set(source, { buttons, shake }); write(); };
-    const release = (source) => { if (held.delete(source)) write(); };
+    // A right after the pointer moved: the game's menu buttons take A only once they are pointed at, which they notice
+    // a frame or more after the pointer reaches them (Petari, ButtonPaneController: trySelect asks for the Pointing
+    // state, which exeWait sets on a later frame). An A that came with the move was lost, and A had to be pressed twice.
+    // So an A from the mouse or the screen's button waits until the pointer has been still for POINTER_SETTLE_MS; a
+    // release before then still gives the whole press, held POINTER_TAP_MS.
+    const waiting = new Map(); // source -> {timer, released}
+    const pressA = (source, buttons, shake = 0) => {
+      const wait = pointerMovedAt + POINTER_SETTLE_MS - performance.now();
+      if (!(buttons & BUTTON.A) || !pointer.on || wait <= 0) { press(source, buttons, shake); return; }
+      const pending = { released: false };
+      pending.timer = setTimeout(() => {
+        waiting.delete(source);
+        press(source, buttons, shake);
+        if (pending.released) setTimeout(() => release(source), POINTER_TAP_MS);
+      }, wait);
+      waiting.set(source, pending);
+    };
+    const release = (source, cancel = false) => {
+      const pending = waiting.get(source);
+      if (pending && cancel) { clearTimeout(pending.timer); waiting.delete(source); }
+      else if (pending) { pending.released = true; return; }
+      if (held.delete(source)) write();
+    };
 
     // Keyboard: only while the engine runs, and not while typing in the page's own fields
     const typing = (event) => /^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName || '');
@@ -87,7 +114,13 @@
       if (key.stick) { keyStick.delete(event.code); write(); return; }
       release(`key:${event.code}`);
     });
-    addEventListener('blur', () => { held.clear(); keyStick.clear(); write(); });
+    addEventListener('blur', () => {
+      for (const pending of waiting.values()) clearTimeout(pending.timer);
+      waiting.clear();
+      held.clear();
+      keyStick.clear();
+      write();
+    });
 
     // The pointer: where the screen is touched (it stays there) or where the mouse is over it. The mouse's left
     // button is A, its right button B.
@@ -95,6 +128,11 @@
       const box = canvas.getBoundingClientRect();
       pointer.x = Math.min(1, Math.max(-1, ((event.clientX - box.left) / box.width) * 2 - 1));
       pointer.y = Math.min(1, Math.max(-1, ((event.clientY - box.top) / box.height) * 2 - 1));
+      if (!pointer.on || Math.hypot(pointer.x - pointerRest.x, pointer.y - pointerRest.y) > POINTER_JUMP) {
+        pointerRest.x = pointer.x;
+        pointerRest.y = pointer.y;
+        pointerMovedAt = performance.now();
+      }
       pointer.on = true;
       write();
     };
@@ -102,7 +140,7 @@
       event.preventDefault();
       aim(event);
       if (event.pointerType === 'mouse') {
-        press(`mouse:${event.button}`, event.button === 2 ? BUTTON.B : event.button === 0 ? BUTTON.A : 0);
+        pressA(`mouse:${event.button}`, event.button === 2 ? BUTTON.B : event.button === 0 ? BUTTON.A : 0);
       } else {
         canvas.setPointerCapture(event.pointerId);
       }
@@ -114,8 +152,8 @@
     canvas.addEventListener('pointerleave', (event) => {
       if (event.pointerType !== 'mouse') return;
       pointer.on = false; // pointing away from the screen
-      release('mouse:0');
-      release('mouse:2');
+      release('mouse:0', true);
+      release('mouse:2', true);
       write();
     });
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -150,7 +188,7 @@
         event.preventDefault();
         button.setPointerCapture(event.pointerId);
         button.dataset.held = 'true';
-        press(source(event), button.dataset.button ? BUTTON[button.dataset.button] : 0, Number(button.dataset.shake || 0));
+        pressA(source(event), button.dataset.button ? BUTTON[button.dataset.button] : 0, Number(button.dataset.shake || 0));
       });
       const up = (event) => { delete button.dataset.held; release(source(event)); };
       button.addEventListener('pointerup', up);

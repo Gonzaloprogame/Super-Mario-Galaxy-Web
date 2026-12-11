@@ -1,7 +1,7 @@
-# Sitio publicado (generado) · versión 1.0.0-rc.2
+# Sitio publicado (generado) · versión 1.0.0-rc.3
 
-Esta rama solo contiene el sitio compilado de Galaxy Web, servido por GitHub Pages. Versión 1.0.0-rc.2, candidata a
-la 1.0.0 (commit `8635b02` de la rama de desarrollo). No la edites a mano: se genera con
+Esta rama solo contiene el sitio compilado de Galaxy Web, servido por GitHub Pages. Versión 1.0.0-rc.3, candidata a
+la 1.0.0 (commit `b59d796` de la rama de desarrollo). No la edites a mano: se genera con
 `tools/build_web.sh` desde la rama `ccr-8700b376-tetafz` (el código fuente y las instrucciones están en esa rama).
 
 ## Usarlo en tu ordenador

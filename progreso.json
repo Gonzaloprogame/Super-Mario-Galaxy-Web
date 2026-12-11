@@ -1,11 +1,11 @@
 {
-  "version": "1.0.0-rc.2",
-  "actualizado": "2026-11-05",
+  "version": "1.0.0-rc.3",
+  "actualizado": "2026-12-11",
   "nota": "Los porcentajes de cada hito son estimaciones; el estado de cada uno sale de lo comprobado (docs/HOJA_DE_RUTA.md).",
   "ahora": {
     "etiqueta": "Comprobado",
-    "titulo": "Todas las misiones y la historia hasta el final",
-    "detalle": "Las 105 misiones a las que se puede entrar cargan y aguantan sin errores; la ruta de la historia llega a los vídeos del final y al epílogo. Falta la partida real del usuario."
+    "titulo": "La historia hasta el final, el guardado y el título",
+    "detalle": "Las 105 misiones aguantan sin errores; el final, a toda velocidad, pasa los créditos, guarda y vuelve al título. Falta la partida real del usuario."
   },
   "comprobaciones": [
     {
@@ -62,6 +62,16 @@
       "texto": "Jugar a ciegas sin cuelgues",
       "detalle": "8 giras por los 44 escenarios con el reloj arreglado, 352 de 352 paradas limpias",
       "estado": "hecho"
+    },
+    {
+      "texto": "Final del juego: créditos, guardado y título",
+      "detalle": "Comprobado a toda velocidad; los créditos necesitan unos 55 fps o más",
+      "estado": "hecho"
+    },
+    {
+      "texto": "Menús con el puntero: A a la primera",
+      "detalle": "Arreglado y con prueba; falta que lo confirme el usuario",
+      "estado": "pendiente"
     }
   ],
   "hitos": [
@@ -105,7 +115,7 @@
       "n": 7,
       "nombre": "Jugable de principio a fin",
       "estado": "encurso",
-      "pct": 62
+      "pct": 75
     },
     {
       "n": 8,
