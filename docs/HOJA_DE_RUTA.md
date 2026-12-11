@@ -17,19 +17,19 @@ en `COMPILACION_WASM.md`.
 El panel del directo (`web/shell/overlay.html`) muestra este estado desde `docs/progreso.json`, con porcentajes
 estimados por hito.
 
-**Versión publicada: 1.0.0-rc.2** (candidata; la rc.1 era del 5 de noviembre). Para llamarse 1.0.0 le falta la parte D del hito 7: una partida real
+**Versión publicada: 1.0.0-rc.3** (candidata; la rc.2 era del 18 de noviembre). Para llamarse 1.0.0 le falta la parte D del hito 7: una partida real
 de principio a fin (`PRUEBA_DE_PARTIDA.md`). Con eso confirmado, la versión se renombra sin más cambios.
 
 ## Hito 7, por partes
 
 El hito 7 se da por completado solo cuando lo estén las cuatro partes. Su porcentaje en `docs/progreso.json` sale
-de las partes comprobadas: cada parte vale un 25 %, y una a medias, la mitad (hoy A 25 + B 25 + C 12 + D 0 = 62 %).
+de las partes comprobadas: cada parte vale un 25 %, y una a medias, la mitad (hoy A 25 + B 25 + C 25 + D 0 = 75 %).
 
 | Parte | Criterio | Cómo se comprueba | Estado |
 |---|---|---|---|
 | A. Todos los escenarios | Todas las misiones a las que se puede entrar cargan, dibujan y aguantan jugadas a ciegas | `tools/galaxy_tour.mjs` (con gráficos y `--play`), `tools/routes/misiones.txt` | **Hecho**: la misión 1 de los 44 escenarios (con gráficos) y las 61 misiones 2-5 que existen (modo diagnóstico, a ciegas), sin errores |
 | B. Progreso de la historia | Estrellas, Observatorio con 1-6 Grandes Estrellas, jefes y final, sin cuelgues, con la lógica del propio juego | `tools/story_route.mjs` con `tools/routes/historia.txt` (ganchos de prueba de Nebula) | **Hecho** para la ruta actual: 12 de 12 segmentos (`PROGRESO_AUTONOMO.md`, bloque 19); faltan los jefes intermedios |
-| C. El final | Tras la última Gran Estrella: los vídeos del final, los créditos y la vuelta a la partida | La ruta, segmento final con gráficos | **En curso**: vídeos del final (16 638 fotogramas, 0 rechazados), paso al epílogo y créditos con pulsaciones solo desde el epílogo comprobados, sin roturas (bloque 24); falta ver la vuelta a la partida (no guardó ni cambió de escena en 11 min de pulsaciones a ciegas: lo dirá la partida real) |
+| C. El final | Tras la última Gran Estrella: los vídeos del final, los créditos y la vuelta a la partida | La ruta, segmento final (con gráficos, y a toda velocidad en modo diagnóstico) | **Hecho** a toda velocidad: vídeos (16 638 fotogramas, 0 rechazados), créditos, avisos, guardado y vuelta al título (`PROGRESO_AUTONOMO.md`, bloque 25). Los créditos solo avanzan mientras suena su música: por debajo de unos 55 fps de media el juego se queda en negro (en el contenedor, con la GPU emulada, va a 11 fps); en un PC normal lo confirmará la parte D |
 | D. Partida real | Una persona juega y marca la lista | `docs/PRUEBA_DE_PARTIDA.md` | **Pendiente** del usuario |
 
 ## Próximos pasos, por prioridad

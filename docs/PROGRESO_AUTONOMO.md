@@ -48,11 +48,15 @@ del usuario, NAND, capturas y registros, que no se suben nunca). **Una sesión n
   (README, hoja de ruta y `docs/progreso.json` al día; hito 7 sigue al 62 %).
 - **Estado (2026-11-18), bloque 24:** las 105 misiones jugadas a ciegas 2 min, 105/105 sin roturas; el final
   entero con gráficos llega a los créditos sin roturas. Lo que falta solo lo puede comprobar una partida real.
+- **Versión 1.0.0-rc.3 (2026-12-11), bloque 25:** el arreglo del puntero de los menús; el final comprobado a toda
+  velocidad hasta el guardado y el título (parte C hecha, hito 7 al 75 %); los hosts de diagnóstico decodifican los
+  vídeos.
 - **Siguiente:**
-  1. La partida real del usuario (`docs/PRUEBA_DE_PARTIDA.md`), con atención a lo que hace el juego al acabar los
-     créditos (aquí no guardó ni cambió de escena en 11 min de pulsaciones a ciegas). Si confirma el principio a fin,
-     la versión pasa a 1.0.0.
-  2. Después, el rendimiento en PC (`writeBuffer` y las copias del EFB, bloque 13).
+  1. La partida real del usuario (`docs/PRUEBA_DE_PARTIDA.md`). Al acabar los créditos el juego debe mostrar avisos
+     (piden A), guardar y volver al título; si se queda en negro, el PC no mantuvo los 60 fps en los créditos (bloque
+     25). Si confirma el principio a fin, la versión pasa a 1.0.0.
+  2. El rendimiento en PC: primero que los créditos no dependan de mantener los 60 fps (que el juego no espere a
+     cada fotograma dibujado); luego `writeBuffer` y las copias del EFB (bloque 13).
 - **Ojo:**
   - Las tareas de fondo se cortan a los 30 min si no se les da `timeout` (2 h como mucho).
   - No uses `pkill -f` con un patrón que case con tu propia orden.
@@ -799,3 +803,46 @@ queda pendiente. No impide jugar.
 **Versión 1.0.0-rc.2 (2026-11-18).** Pedida por el usuario, con la hoja de ruta y el README al día. La página no
 cambia respecto a la rc.1 salvo el número de versión; el hito 7 sigue al 62 % (la parte C, a medias, no cumple aún
 su criterio: falta la vuelta a la partida tras los créditos).
+
+### Bloque 25: tras los créditos, y el puntero de los menús (2026-12-11)
+
+**El puntero en los menús («A dos veces»), arreglado** (commit `26383a3`).
+- Causa, en las fuentes de Petari (`ButtonPaneController`): un botón solo acepta A si ya estaba señalado en los
+  fotogramas anteriores (`trySelect` pide el estado `Pointing`, que `exeWait` pone un fotograma después). Un clic
+  justo al llegar con el ratón mandaba A en el mismo informe que el salto del puntero, y el menú la ignoraba. Un clic
+  muy corto podía soltarse antes de que el juego lo viera.
+- Arreglo (`web/shell/controls.js`, `pressA`): si el puntero acaba de moverse, A sale cuando lleva 150 ms quieto; si
+  ya estaba quieto, sale al momento; una pulsación soltada antes de salir se mantiene 60 ms. Vale para el ratón y el
+  botón A táctil.
+- Prueba: tres comprobaciones nuevas en `web/tests/browser_smoke.mjs` (salto y clic, clic quieto, salto y toque
+  rápido). Con el código anterior fallan dos; con el nuevo pasan todas. Falta que el usuario lo confirme en un menú
+  real del juego.
+
+**Qué pasa al acabar los créditos.** En el bloque 24, con gráficos, el juego no guardaba ni cambiaba de escena.
+- Lo que debe pasar (Petari, `StaffRoll` y `StorySequenceExecutor`, `cDemoEpilogueNormal`): créditos, logotipo final,
+  avisos que esperan A, guardado (`startGameDataSaveSequence`) y vuelta al título.
+- Con una compilación de diagnóstico local (no se sube: `Spine::update` envuelto con `--wrap` para anotar los
+  estados del juego), el juego se quedaba para siempre en `StaffRollNrvLineScroll`.
+- **Causa:** en RMGE01 `StaffRoll::movement` solo cuenta un paso (`_4C`) mientras `MR::isPlayingStageBgm()`, y pasa
+  al logotipo final con unos 13 750 pasos (`14211 − (448 − 220) / 0,5 − 1`). En el contenedor la GPU emulada tarda
+  unos 81 ms en empezar cada fotograma: el juego va a unos 11 fps en los créditos (1 420 pasos de `LineScroll` en
+  unos 7 800 retrazados). La música, en tiempo real, acaba antes: el contador se quedó en 2 329.
+  - La pila del final de la música (`JASDSPChannel::updateProc → JASChannel::dspUpdateCallback →
+    JASAramStream::channelCallback → finishTask`): los canales del flujo acaban solos, al terminar la canción. Nadie
+    la para: ni la música ni el audio fallan.
+- **Consecuencia:** el final depende de la velocidad. Por debajo de un 92 % de 60 fps de media en los créditos el
+  juego se queda en negro (en la consola nunca baja). Es un punto para el rendimiento en PC.
+- **Para comprobarlo a toda velocidad**, los hosts de diagnóstico decodifican ya los vídeos THP (`SMG_HOST_THP`,
+  `web/game/CMakeLists.txt`): sin decodificador el reproductor esperaba cada fotograma y los vídeos del final no
+  acababan nunca. Prueba: `web/tests/check_diagnostic_movies.sh` (falla con el código anterior).
+- **Resultado, en modo diagnóstico** (ruta del final, `--play 7` desde `EpilogueDemoStage`): los vídeos del final
+  (16 638 fotogramas, 0 rechazados), los créditos enteros, los avisos pasados con las pulsaciones, el guardado (10
+  peticiones a la NAND, 9 bien: la que falla es la consulta de un archivo que aún no existe) y la escena
+  `FileSelect` (el título). Sin cuelgues ni errores hasta el final de la parada. No se abrió la partida guardada para
+  ver su contenido.
+
+**Parte C del hito 7: hecha** a toda velocidad. Con gráficos, en un PC que mantenga los 60 fps en los créditos, lo
+dirá la partida real (parte D). Hito 7 al 75 %.
+
+**Herramientas:** `tools/galaxy_tour.mjs --shots-every <s>` (y `shots_every` en las rutas): capturas periódicas, solo
+para la carpeta local.

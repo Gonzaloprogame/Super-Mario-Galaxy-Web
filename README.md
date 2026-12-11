@@ -10,7 +10,7 @@
 **Sin instalar nada. Sin emulador. Con tu propia copia del juego.**
 
 [![Estado](https://img.shields.io/badge/estado-candidata%201.0.0-ffb36b?style=for-the-badge)](#-estado-del-proyecto)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-1.0.0--rc.2-7b8cff?style=for-the-badge)](#-novedades-de-la-100-rc2)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-1.0.0--rc.3-7b8cff?style=for-the-badge)](#-novedades-de-la-100-rc3)
 [![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-b06bff?style=for-the-badge)](LICENSE)
 
 [![WebAssembly](https://img.shields.io/badge/WebAssembly-654FF0?logo=webassembly&logoColor=white)](#-cómo-funciona)
@@ -33,13 +33,13 @@
 ---
 
 > [!WARNING]
-> ### 🚧 Versión 1.0.0-rc.2, candidata a la 1.0.0: falta confirmar jugando de principio a fin
+> ### 🚧 Versión 1.0.0-rc.3, candidata a la 1.0.0: falta confirmar jugando de principio a fin
 > Comprobado con un disco real:
 > - **Las 105 misiones** a las que se puede entrar cargan y aguantan jugadas a ciegas 2 minutos cada una, sin
 >   errores ni cierres de la página.
 > - **La historia avanza con la lógica del propio juego**: estrellas, el Observatorio con sus Grandes Estrellas, los
->   jefes, y la batalla final con los vídeos del final, el epílogo y sus créditos. Esto se comprobó con ganchos de prueba que toman
->   las estrellas, no jugando.
+>   jefes, y la batalla final con los vídeos del final, el epílogo, los créditos, el guardado y la vuelta al título.
+>   Esto se comprobó con ganchos de prueba que toman las estrellas, no jugando.
 >
 > **Nadie la ha jugado aún de principio a fin con un mando o un teclado.** Puede haber niveles que no se puedan pasar,
 > errores gráficos, sonidos que fallen o partes lentas: los teléfonos van a unos 28 fps. Cuando una partida real lo
@@ -145,8 +145,8 @@ de inmediato.
 
 ## 📊 Estado del proyecto
 
-**Versión 1.0.0-rc.2** ([novedades](#-novedades-de-la-100-rc2)). Así está cada parte, con lo que de verdad se ha
-comprobado (*fecha de esta tabla: 18 de noviembre de 2026*):
+**Versión 1.0.0-rc.3** ([novedades](#-novedades-de-la-100-rc3)). Así está cada parte, con lo que de verdad se ha
+comprobado (*fecha de esta tabla: 11 de diciembre de 2026*):
 
 | Parte | Estado | Detalle |
 |---|:---:|---|
@@ -161,7 +161,7 @@ comprobado (*fecha de esta tabla: 18 de noviembre de 2026*):
 | *EggStarGalaxy* | ✅ | Se colgaba siempre; **arreglado** (parche 0025) y comprobado 4 minutos con el disco |
 | Todas las misiones | 🧪 | **Las 105 misiones a las que se puede entrar cargan y aguantan** jugadas a ciegas: la 1 de los 44 escenarios con gráficos, y las 105 en modo diagnóstico, 2 minutos cada una con pulsaciones al azar, sin errores ni cierres; **ninguna jugada a mano**. Un aviso conocido en *SurfingLv1* (parche 0022) |
 | *CocoonExGalaxy* | 🧪 | El motor moría allí tras varias galaxias: **arreglado** (el host pisaba memoria del motor) y comprobado con la gira; sin jugar |
-| Progreso de la historia | 🧪 | Con ganchos de prueba que toman las estrellas: el jardín lleva al Observatorio; las Grandes Estrellas de los jefes devuelven a él; la última pone los vídeos del final (16.638 fotogramas, 0 rechazados), el epílogo y sus créditos, sin errores. Sin ver aún la vuelta a la partida tras los créditos |
+| Progreso de la historia | 🧪 | Con ganchos de prueba que toman las estrellas: el jardín lleva al Observatorio; las Grandes Estrellas de los jefes devuelven a él; la última pone los vídeos del final (16.638 fotogramas, 0 rechazados), el epílogo y sus créditos, y después el juego guarda y vuelve al título (comprobado a toda velocidad), sin errores |
 | Jugar cada galaxia | ⏳ | Cargar y aguantar no es poder pasarla: falta jugarlas a mano ([lista](docs/PRUEBA_DE_PARTIDA.md)) |
 | Memoria y cierres de la página | 🧪 | La página usa un 42 % menos de RAM (de 1061 a 613 MB en el jardín). Si el navegador la cierra de golpe, la visita siguiente lo avisa y deja copiar lo que pasó |
 | Controles: táctil, teclado y ratón | ✅ | Palanca, botones, puntero y agitar |
@@ -177,11 +177,12 @@ comprobado (*fecha de esta tabla: 18 de noviembre de 2026*):
   escribiendo 512 MB de memoria que no usaba, está arreglada en la 1.0.0-rc.1: la página usa un 42 % menos de RAM. Si
   aun así el navegador la cierra, al volver a abrirla verás un aviso con la escena y las últimas líneas del registro:
   pulsa «📋 Copiar lo que pasó» y mándalo en una *issue*.
-- 🎬 **Tras los créditos del final:** los vídeos del final, el epílogo y los créditos funcionan (comprobado con
-  ganchos de prueba y pulsaciones a ciegas), pero en 11 minutos de pulsaciones tras los créditos el juego no guardó
-  ni cambió de pantalla. Falta ver, jugando de verdad, cómo vuelve a la partida.
-- 🖱️ **El puntero en los menús:** a veces hay que pulsar A dos veces. La página no pierde pulsaciones; parece cosa de
-  cómo el menú atiende el puntero. No impide jugar.
+- 🎬 **Tras los créditos del final, en equipos lentos:** los créditos solo avanzan mientras suena su música. Si el
+  juego va por debajo de unos 55 fps durante los créditos, la canción acaba antes y la pantalla se queda en negro sin
+  guardar. A toda velocidad el final guarda y vuelve al título. Si te pasa, cuéntalo en una *issue*: es lo primero
+  del trabajo de rendimiento.
+- 🖱️ **El puntero en los menús:** había que pulsar A dos veces; arreglado en la 1.0.0-rc.3 (ver «Novedades»). Si te
+  sigue pasando, cuéntalo.
 - 🧊 **Cuelgue del libro del prólogo, arreglado en la prueba hecha:** en un PC el juego se paraba en la segunda página
   del libro; con el reloj arreglado (ver «Novedades») ese PC ya lo pasa entero, en un primer intento. Si vuelve a
   pasar, el aviso de bloqueo dice lo último que hizo el juego: copia el registro con «Copiar el registro».
@@ -190,7 +191,6 @@ comprobado (*fecha de esta tabla: 18 de noviembre de 2026*):
 - ⏸️ **Pausas la primera vez:** cada combinación de efectos nueva crea un *pipeline* gráfico en mitad del juego (una
   pausa pequeña). Desde la segunda sesión en el mismo navegador se preparan antes de jugar, en la pantalla de carga.
 - 🌠 **Efectos:** puede haber efectos de luz, transparencias o resplandores que no se vean igual que en la consola.
-- 🕹️ **Puntero:** apuntar con el dedo funciona, pero a veces hace falta pulsar A dos veces en los menús.
 - 💥 **Si algo se para:** la página lo dice. Si el juego se cuelga sin error, el estado avisa de que el hilo del juego
   no responde y los informes siguen llegando al registro (líneas `[vigía]`). El botón «Copiar el registro» guarda todo
   lo necesario para investigarlo.
@@ -338,6 +338,21 @@ Se guardan en el almacenamiento del navegador para esa página. Si borras los da
 </details>
 
 ---
+
+## 🆕 Novedades de la 1.0.0-rc.3
+
+Bloque 25 de `docs/PROGRESO_AUTONOMO.md`:
+
+- 🖱️ **Los menús responden a A a la primera con el puntero.** Un botón del menú solo acepta A si ya estaba señalado
+  en los fotogramas anteriores; al hacer clic justo al llegar con el ratón, A llegaba a la vez que el puntero y el
+  juego la ignoraba. Ahora, si el puntero se acaba de mover, A sale cuando lleva 150 ms quieto, y un clic muy corto
+  se mantiene lo justo para que el juego lo vea. Vale para el ratón y el botón A de la pantalla táctil.
+- 🏁 **El final, hasta el título:** a toda velocidad, tras los créditos el juego muestra sus avisos, guarda y vuelve
+  a la pantalla de título. Se ha encontrado por qué antes se quedaba en negro: los créditos cuentan fotogramas solo
+  mientras suena su música, y con gráficos en el entorno de pruebas (GPU emulada, unos 11 fps) la canción acababa
+  antes. En un equipo que mantenga los 60 fps no pasa (ver «Fallos conocidos»).
+- 🧰 **Herramientas de prueba:** el modo de diagnóstico, que corre a toda velocidad, ya reproduce los vídeos del
+  juego, y las giras pueden hacer capturas periódicas (`--shots-every`).
 
 ## 🆕 Novedades de la 1.0.0-rc.2
 
