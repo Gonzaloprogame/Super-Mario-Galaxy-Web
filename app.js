@@ -447,7 +447,9 @@ const sessionTrace = {
       localStorage.setItem(this.key, JSON.stringify({
         at: Date.now(), clean, scene: this.scene, memory: this.memory,
         fps: globalThis.smgFps ? Math.round(globalThis.smgFps.fps) : null,
-        log: logEl.textContent.split('\n').slice(-80).join('\n'),
+        // The last lines from the kept list: reading the shown log's text copied all of it (megabytes after an hour)
+        // every 5 s, on the thread that paints the frames
+        log: logLines.list.slice(-80).join('\n'),
       }));
     } catch { /* no storage: nothing is kept */ }
   },

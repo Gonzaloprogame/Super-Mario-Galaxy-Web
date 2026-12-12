@@ -16,6 +16,8 @@
   const ISSUES = 'https://github.com/gonzaloprogame/Super-Mario-Galaxy-Web/issues/new';
   const MAX_EVENTS = 30;
   const MATCH = /^(?:\[vigía\] )?(?:\[host\] stall:|\[host\] memory error|\[aurora (?:ERROR|FATAL)[: ])|^\[página\] el hilo del juego lleva/;
+  // A stalled game that goes on again: noted in the report, not a new problem
+  const RESUMED = /^(?:\[vigía\] )?\[host\] the game's stream resumed after/;
   const kindOf = (text) => (/\[host\] stall:/.test(text) ? 'stall'
     : /^\[página\] el hilo/.test(text) ? 'watch' : /FATAL/.test(text) ? 'abort' : 'error');
 
@@ -33,8 +35,12 @@
     },
     // Each log line: one test of its start, and nothing else unless it is a problem
     line(text) {
-      if (!this.running || !this.enabled || !MATCH.test(text)) return;
-      this.add(kindOf(text), text);
+      if (!this.running || !this.enabled) return;
+      if (MATCH.test(text)) {
+        this.add(kindOf(text), text);
+      } else if (this.count > 0 && RESUMED.test(text) && this.events.length < MAX_EVENTS) {
+        this.events.push({ kind: 'resumed', at: (performance.now() - this.startedAt) / 1000, text });
+      }
     },
     status(text, kind, key) {
       // The hung thread's status repeats the watch line, already counted
@@ -71,10 +77,13 @@
       const version = (/v\d[\w.-]*/.exec(document.title) || ['?'])[0];
       const since = globalThis.smgLogSince ? globalThis.smgLogSince(0) : { lines: [] };
       const lines = since.lines.slice(-40);
+      const presenter = globalThis.smgPresenter;
       return [
         `Galaxy Web Port ${version} · ${this.mode} · ${t(this.labelKey || 'engine.graphics')}`,
         `${navigator.userAgent}`,
         `Escena: ${scene} · memoria del motor: ${memory} · fps: ${fps} · idioma de la página: ${smgI18n.lang}`,
+        presenter ? `Fotogramas pintados: ${presenter.frames} · tirones (huecos largos entre fotogramas): ` +
+                    `${presenter.hitches} · sustituidos antes de pintarse: ${presenter.superseded}` : '',
         '',
         `Avisos (${this.count}):`,
         ...this.events.map((e) => `  [${e.at.toFixed(1)} s] ${e.kind}: ${e.text}`),
