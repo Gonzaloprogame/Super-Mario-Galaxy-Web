@@ -267,6 +267,56 @@ if (process.env.SMG_SCREENSHOT && shown && shown.frames > 0) {
   await ending.close();
 }
 if (failures) console.log('--- últimas líneas ---\n' + [...lines.slice(-25), ...consoleLines.slice(-15)].join('\n'));
+// Draw state set once per render pass (Aurora patch 0028): the index buffer is bound whole once per pass and each
+// draw gives its first index; the uniform, texture and blend state is set only when it changes. Counted in the
+// render thread's worker on WebGPU's own methods, over several frames of the scene (same pixels: the checks above).
+{
+  const counting = await browser.newPage();
+  const counters = [];
+  counting.on('worker', (worker) => counters.push(worker));
+  await counting.goto(`http://127.0.0.1:${port}/gx_bridge.html`);
+  await counting.waitForFunction(() => globalThis.smgPresenter && globalThis.smgPresenter.frames >= 2, null,
+    { timeout: 120000 }).catch(() => {});
+  // Every worker gets the counters; only the render thread draws. A worker busy in wasm never answers: not waited for.
+  const wrap = () => {
+    if (typeof GPURenderPassEncoder === 'undefined' || globalThis.__smgCalls) return;
+    // Per pass: the most index buffer bindings and indexed draws any one pass had
+    const calls = globalThis.__smgCalls = { passes: 0, setIndexBuffer: 0, drawIndexed: 0, maxSetIndexBuffer: 0, maxDrawIndexed: 0 };
+    const begin = GPUCommandEncoder.prototype.beginRenderPass;
+    GPUCommandEncoder.prototype.beginRenderPass = function (...args) {
+      const pass = begin.apply(this, args);
+      pass.__smgCounts = { setIndexBuffer: 0, drawIndexed: 0 };
+      calls.passes++;
+      return pass;
+    };
+    for (const name of ['setIndexBuffer', 'drawIndexed']) {
+      const max = name === 'setIndexBuffer' ? 'maxSetIndexBuffer' : 'maxDrawIndexed';
+      const original = GPURenderPassEncoder.prototype[name];
+      GPURenderPassEncoder.prototype[name] = function (...args) {
+        calls[name]++;
+        if (this.__smgCounts) calls[max] = Math.max(calls[max], ++this.__smgCounts[name]);
+        return original.apply(this, args);
+      };
+    }
+  };
+  const within = (promise) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), 3000))]);
+  await Promise.all(counters.map((w) => within(w.evaluate(wrap).catch(() => null))));
+  const frames0 = await counting.evaluate(() => globalThis.smgPresenter.frames);
+  await counting.waitForFunction((f) => globalThis.smgPresenter.frames >= f + 4, frames0, { timeout: 60000 }).catch(() => {});
+  const totals = { passes: 0, setIndexBuffer: 0, drawIndexed: 0, maxSetIndexBuffer: 0, maxDrawIndexed: 0 };
+  for (const w of counters) {
+    const c = await within(w.evaluate(() => globalThis.__smgCalls || null).catch(() => null));
+    if (!c) continue;
+    for (const k of ['passes', 'setIndexBuffer', 'drawIndexed']) totals[k] += c[k];
+    for (const k of ['maxSetIndexBuffer', 'maxDrawIndexed']) totals[k] = Math.max(totals[k], c[k]);
+  }
+  console.log('llamadas de WebGPU:', JSON.stringify(totals));
+  check(totals.maxDrawIndexed >= 2,
+        `la escena tiene pases con varios dibujos indexados (hasta ${totals.maxDrawIndexed}; ${totals.drawIndexed} en ${totals.passes} pases)`);
+  check(totals.setIndexBuffer > 0 && totals.maxSetIndexBuffer === 1,
+        `el búfer de índices se fija una vez por pase: como mucho ${totals.maxSetIndexBuffer} en un pase, ${totals.setIndexBuffer} en total`);
+  await counting.close();
+}
 await browser.close();
 server.kill();
 console.log(failures ? `${failures} fallos` : 'todas las comprobaciones pasaron');

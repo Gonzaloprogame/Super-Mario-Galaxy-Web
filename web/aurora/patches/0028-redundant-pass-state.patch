@@ -1,0 +1,121 @@
+diff -ru a/lib/gfx/encoding.cpp b/lib/gfx/encoding.cpp
+--- a/lib/gfx/encoding.cpp
++++ b/lib/gfx/encoding.cpp
+@@ -30,6 +30,8 @@
+ using webgpu::g_device;
+ using webgpu::g_queue;
+ 
++PassDrawState g_passDrawState;
++
+ namespace {
+ constexpr Module Log{"aurora::gfx"};
+ WGPURenderPipeline g_currentPipeline = nullptr;
+@@ -110,6 +112,7 @@
+ void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame, RenderPass& passInfo) {
+   ZoneScoped;
+   g_currentPipeline = nullptr;
++  reset_pass_draw_state();
+ #ifdef AURORA_GFX_DEBUG_GROUPS
+   std::vector<std::string> lastDebugGroupStack;
+ #endif
+@@ -158,11 +161,15 @@
+       auto& draw = cmd.data.draw;
+       if (draw.encoder != nullptr) {
+         draw.encoder(draw.payload.data(), pass, passInfo);
++        if (!is_gx_draw_encoder(draw.encoder)) {
++          reset_pass_draw_state();
++        }
+       }
+     } break;
+     case CommandType::CustomDraw: {
+       render_custom_draw(cmd.data.customDraw, pass, passInfo);
+       g_currentPipeline = nullptr;
++      reset_pass_draw_state();
+       pass.SetBindGroup(0, resources().staticBindGroup);
+       pass.SetBindGroup(2, gx::g_emptyTextureBindGroup);
+       if (hasViewport) {
+diff -ru a/lib/gfx/encoding.hpp b/lib/gfx/encoding.hpp
+--- a/lib/gfx/encoding.hpp
++++ b/lib/gfx/encoding.hpp
+@@ -7,6 +7,20 @@
+ bool bind_pipeline(PipelineRef ref, const wgpu::RenderPassEncoder& pass);
+ void bind_pipeline(const wgpu::RenderPipeline& pipeline, const wgpu::RenderPassEncoder& pass);
+ 
++// The state GX draws (gx::render) left on the render pass being encoded, so that the next GX draw skips the calls that
++// would set the same again: on the web each one is a call into JavaScript and a command the GPU process decodes.
++// Forgotten at the start of each pass and after any other kind of draw, which may set the same slots.
++struct PassDrawState {
++  WGPUBindGroup uniformBindGroup = nullptr;
++  uint32_t uniformOffset = 0;
++  WGPUBindGroup textureBindGroup = nullptr;
++  WGPUBuffer indexBuffer = nullptr; // bound whole, as Uint16: draws give their first index
++  uint32_t dstAlpha = UINT32_MAX;   // the blend constant's alpha, x255
++};
++extern PassDrawState g_passDrawState;
++inline void reset_pass_draw_state() noexcept { g_passDrawState = {}; }
++bool is_gx_draw_encoder(detail::DrawEncoder encoder) noexcept;
++
+ namespace detail {
+ void encode_op(wgpu::CommandEncoder& encoder, FramePacket& frame, const FrameOp& op);
+ }
+diff -ru a/lib/gfx/recording.cpp b/lib/gfx/recording.cpp
+--- a/lib/gfx/recording.cpp
++++ b/lib/gfx/recording.cpp
+@@ -917,6 +917,8 @@
+   g_recorder.currentRenderPass = UINT32_MAX;
+ }
+ 
++bool is_gx_draw_encoder(detail::DrawEncoder encoder) noexcept { return encoder == encode_draw<gx::render, gx::DrawData>; }
++
+ template <>
+ gx::DrawData* get_last_draw_command() {
+   if (g_recorder.currentRenderPass >= current_render_passes().size()) {
+diff -ru a/lib/gx/pipeline.cpp b/lib/gx/pipeline.cpp
+--- a/lib/gx/pipeline.cpp
++++ b/lib/gx/pipeline.cpp
+@@ -63,23 +63,39 @@
+     return;
+   }
+   const auto& resources = gfx::detail::resources();
++  // Each draw has its own immediates; the rest is set only when it differs from what the pass has (gfx::PassDrawState)
++  auto& bound = gfx::g_passDrawState;
+   const std::array immediateOffsets{data.immediateRange.offset};
+   pass.SetBindGroup(3, resources.immediateBindGroup, immediateOffsets.size(), immediateOffsets.data());
+-  const std::array offsets{data.uniformRange.offset};
+-  pass.SetBindGroup(1, resources.uniformBindGroup, offsets.size(), offsets.data());
++  if (bound.uniformBindGroup != resources.uniformBindGroup.Get() || bound.uniformOffset != data.uniformRange.offset) {
++    const std::array offsets{data.uniformRange.offset};
++    pass.SetBindGroup(1, resources.uniformBindGroup, offsets.size(), offsets.data());
++    bound.uniformBindGroup = resources.uniformBindGroup.Get();
++    bound.uniformOffset = data.uniformRange.offset;
++  }
+   if (data.bindGroups.textureBindGroup) {
+-    pass.SetBindGroup(2, gfx::find_bind_group(data.bindGroups.textureBindGroup));
++    const auto textureBindGroup = gfx::find_bind_group(data.bindGroups.textureBindGroup);
++    if (bound.textureBindGroup != textureBindGroup.Get()) {
++      pass.SetBindGroup(2, textureBindGroup);
++      bound.textureBindGroup = textureBindGroup.Get();
++    }
++  }
++  // The index buffer is bound whole once per pass; each draw starts at its range's first index (ranges are aligned)
++  if (data.indexCount != 0 && bound.indexBuffer != resources.indexBuffer.Get()) {
++    pass.SetIndexBuffer(resources.indexBuffer, wgpu::IndexFormat::Uint16, 0, WGPU_WHOLE_SIZE);
++    bound.indexBuffer = resources.indexBuffer.Get();
+   }
+-  pass.SetIndexBuffer(resources.indexBuffer, wgpu::IndexFormat::Uint16, data.idxRange.offset, data.idxRange.size);
+-  if (data.dstAlpha != UINT32_MAX) {
++  if (data.dstAlpha != UINT32_MAX && data.dstAlpha != bound.dstAlpha) {
+     const wgpu::Color color{0.f, 0.f, 0.f, data.dstAlpha / 255.f};
+     pass.SetBlendConstant(&color);
++    bound.dstAlpha = data.dstAlpha;
+   }
++  const uint32_t firstIndex = data.idxRange.offset / sizeof(uint16_t);
+   const auto draw = [&] {
+     if (data.indexCount == 0) {
+       pass.Draw(data.vtxCount, data.instanceCount);
+     } else {
+-      pass.DrawIndexed(data.indexCount, data.instanceCount);
++      pass.DrawIndexed(data.indexCount, data.instanceCount, firstIndex);
+     }
+   };
+   if (pipeline.prepass) {

@@ -55,6 +55,8 @@ del usuario, NAND, capturas y registros, que no se suben nunca). **Una sesión n
   página en seis idiomas, con más movimiento y con aviso de errores en tiempo real; `docs/HERRAMIENTAS_WII.md`.
   Pruebas: `browser_smoke` 79/79, `bridge_smoke`, `i18n_check`, `audio_worklet_check` y `run_os_tests.sh`, todas.
   Bloque 28: los tirones del sonido (el AI espera al bloque tarde; colchón adaptable en la página) y de la imagen.
+  Bloque 29: optimización medida por hilo (`tools/perf/thread_cpu.mjs`); parche de Aurora 0028 (estado de dibujo
+  una vez por pase); SIMD probado y descartado.
 - **Siguiente:**
   1. La partida real del usuario (`docs/PRUEBA_DE_PARTIDA.md`). Al acabar los créditos el juego debe mostrar avisos
      (piden A), guardar y volver al título; si se queda en negro, el PC no mantuvo los 60 fps en los créditos (bloque
@@ -941,3 +943,32 @@ desde un móvil Android).
   - `browser_smoke`: dos fotogramas a la vez se pintan una sola vez; el informe trae los tirones.
 - **Pendiente:** medirlo en el móvil del usuario; el informe en tiempo real ahora trae los contadores de sonido y de
   tirones para eso.
+
+### Bloque 29: optimización, primera tanda (2026-12-15)
+
+El usuario: «quiero que lleguemos a la optimización máxima». No hay un máximo que se pueda declarar: se mide, se
+cambia lo que más pesa y se vuelve a medir.
+
+- **Cómo medir aquí:** la GPU por software ocupa casi todos los núcleos del contenedor, y los tiempos de pared del
+  informe tienen mucho ruido (procesar el flujo, de 17 a 34 ms entre dos tandas iguales). Herramienta nueva:
+  `tools/perf/thread_cpu.mjs`, la CPU de cada hilo **por fotograma pintado** (de `/proc` y del contador de la página).
+  Jardín del castillo, con gráficos, ventana de 60 s, tandas alternas. Aun así varía ±10 % entre tandas.
+- **Dónde va el tiempo** (versión de la rama, 4f339a0): hilo de render ~20 ms de CPU por fotograma, hilo del juego
+  ~8 ms. Perfil del hilo de render: procesar el flujo GX 66 % (`draw_prim_as_written` 16 % propio, `push_gx_draw`
+  14 %, de él `hash_texture_source` 3 %; copias del EFB 12 %), terminar el fotograma 19 %, `writeBuffer` 15 %.
+- **Probado y descartado: WebAssembly SIMD** (`-msimd128` en todo el binario; 100 414 instrucciones SIMD). Render 21,0
+  y 17,8 ms por fotograma sin él, 21,2 y 20,5 con él: no mejora. No se queda.
+- **Hecho: el estado de cada dibujo, una vez por pase** (parche de Aurora 0028; detalle en `docs/MOTOR_WEB.md`).
+  Aurora fijaba en cada dibujo el búfer de índices, los uniformes, las texturas y el color de mezcla aunque no
+  cambiaran. Ahora solo cuando cambian, y el búfer de índices una vez por pase.
+  - Medido, dos parejas alternas: fotogramas pintados 4,4 y 4,3 → 4,6 y 4,6 por segundo; proceso de GPU −10 % y −18 %
+    por fotograma (las dos parejas iguales). El hilo de render −10 % de media, pero el del juego, que el parche no
+    toca, también bajó: no se cuenta como ganancia segura. La imagen, la misma (diferencia media por píxel entre
+    versiones como entre dos tandas de la misma).
+  - Prueba: `bridge_smoke.mjs` cuenta en el hilo de render las veces que se fija el búfer de índices en cada pase
+    (antes hasta 5, ahora 1). Falla con el binario anterior.
+- **Descartado sin probar:**
+  - JSPI en vez de Asyncify: las fibras de Emscripten 6.0.13 (`emscripten_fiber_swap`) solo funcionan con Asyncify, y
+    Safari no tiene JSPI.
+  - Quitar Asyncify de Aurora: el hilo de render cede al navegador con `emscripten_sleep` desde dentro del
+    procesado (esperas a la GPU), así que esas funciones tienen que estar instrumentadas.

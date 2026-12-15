@@ -535,6 +535,18 @@ los escribe en el sitio que reserva `gfx::map_indices`, con los mismos valores y
   tandas por versión); 44 de 44 escenarios con gráficos; `browser_smoke.mjs` (58) y `bridge_smoke.mjs` (56) pasan.
   Sin medir en el teléfono.
 
+**El estado de cada dibujo, una vez por pase (parche 0028):** Aurora fijaba en cada dibujo GX el búfer de índices, los
+grupos de enlace de uniformes y de texturas y el color de mezcla, aunque fueran los mismos que el dibujo anterior. En
+la web cada una es una llamada a JavaScript, y una orden que el proceso de GPU del navegador decodifica y valida.
+Ahora `gx::render` recuerda lo que dejó en el pase (`gfx::PassDrawState`) y solo llama cuando cambia; el búfer de
+índices se fija entero una vez por pase y cada dibujo da su primer índice (`DrawIndexed`, los rangos están alineados).
+Se olvida al empezar cada pase y tras cualquier otro tipo de dibujo, que puede tocar los mismos huecos.
+- **Comprobado** (`bridge_smoke.mjs`, que cuenta las llamadas en el hilo de render): antes, hasta 5 veces el búfer de
+  índices en un mismo pase; ahora 1. Los mismos píxeles en todas las comprobaciones de la escena.
+- **Con el disco (contenedor, jardín, dos parejas alternas):** fotogramas pintados de 4,4 y 4,3 por segundo a 4,6 y
+  4,6; el proceso de GPU, −10 % (hilo de órdenes) y −18 % (hilo principal) por fotograma, igual en las dos parejas.
+  El hilo de render, −10 % de media, dentro del ruido de esta máquina. La imagen es la misma.
+
 **Arranque lento en el teléfono:** más de un minuto hasta la pantalla de archivos, con pausas de 6 a 24 s.
 - El informe mide ahora el tiempo de las lecturas del disco (`disc reads N (bytes, X ms)`) y, en cada pausa, la
   lectura en curso. En el teléfono, las 1166 lecturas del arranque y el primer nivel (30 MB) sumaban 85 s, unos 73 ms
