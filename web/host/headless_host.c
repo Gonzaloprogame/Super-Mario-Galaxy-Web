@@ -1095,6 +1095,9 @@ static void report(void) {
     char times[320];
     smg_bridge_phase_times(times, sizeof(times));
     host_log( "[host] render thread: %s\n", times);
+    char pacing[768];
+    smg_bridge_pacing(pacing, sizeof(pacing));
+    host_log("[host] frame pacing in the last 10 s: %s\n", pacing);
     char audio[320];
     smg_audio_stats(audio, sizeof(audio));
     host_log( "[host] audio: %s\n", audio);

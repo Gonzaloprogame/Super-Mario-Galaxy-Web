@@ -1025,4 +1025,14 @@ partes: que el renderizador no falle en ningún escenario (esto se comprueba aqu
 - `docs/PRUEBA_DE_PARTIDA.md` tiene una sección nueva, «La imagen», con lo que hay que mirar al jugar.
 - Panel: hito 5 del 85 al 90 %. El 100 % llega con la confirmación visual del usuario.
 - El usuario midió en Android la versión publicada (10f28da): unos 30 fps en el jardín (antes 22–33, media ~28).
+- El usuario nota bajones de vez en cuando y pide priorizar la estabilidad. Para saber de dónde salen sin adivinar,
+  **medida del ritmo de los fotogramas** (`smg_bridge_pacing`, `docs/MOTOR_WEB.md`): cada 10 s, mediana, percentil
+  95 y los tres fotogramas más lentos partidos en espera al juego / procesado / espera a la GPU / final, con pipelines
+  y texturas nuevas. Prueba en `bridge_smoke.mjs`.
+  - Aquí (gira jugando por 3 escenarios): todo es espera a la GPU emulada (mediana 200–300 ms); los tirones grandes
+    son la entrada a cada escenario: esperas a la GPU después del fotograma que crea 58–63 pipelines y 4,6–8 MB de
+    texturas. No dice nada del móvil: falta el
+    registro del usuario tras jugar.
+  - Pruebas: `browser_smoke` 79/79 (una pasada con 1 fallo mientras la gira cargaba la máquina; repetida sola, 79/79),
+    `bridge_smoke`, `run_os_tests`, i18n y sonido pasan.
 

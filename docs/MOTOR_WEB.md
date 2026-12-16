@@ -630,6 +630,29 @@ hay que verlo con el disco.
 - Verificado con un fallo inyectado (`gx_bridge.html?fault=1`, en `bridge_smoke.mjs`): la página recibe el fallo, el
   registro contiene la traza y `gx_trace.py` llega al byte inyectado.
 
+## Ritmo de los fotogramas: de dónde salen los bajones (2026-12-16)
+
+Cada 10 s el registro trae una línea `[host] frame pacing in the last 10 s: …`:
+
+- cuántos fotogramas hubo, la mediana y el percentil 95 del tiempo entre dos fotogramas terminados;
+- cuántos pasaron del doble de la mediana y cuántos de 50 ms;
+- los tres más lentos, cada uno partido en lo que esperó:
+  - **al juego** («waiting for the game»): el hilo del juego no tenía el fotograma listo (CPU del juego, carga, audio);
+  - **procesando** («processing»): el puente traduciendo las órdenes GX;
+  - **a la GPU** («waiting for the GPU»): Aurora no podía empezar el fotograma porque la GPU iba atrasada;
+  - **al terminar** («ending»): enviar el trabajo a WebGPU;
+  - y cuántos pipelines y KB de texturas nuevos se crearon en ese fotograma (un tirón con pipelines es la compilación
+    de un shader; uno con muchas KB es una subida de texturas).
+
+`gx_bridge.html` escribe la misma medida al final (`[bridge] pacing: …`) y `bridge_smoke.mjs` la comprueba.
+
+Lo que dice en este contenedor (GPU emulada por software), gira jugando por el jardín, HeavenlyBeachGalaxy:2 y
+BattleShipGalaxy:2: el tiempo se va casi todo en esperar a la GPU (200–300 ms por fotograma), así que aquí no sirve
+para saber qué falla en un móvil. Los tirones grandes (7 y 9 s) llegan al entrar en un escenario, en la misma tanda de
+10 s que el fotograma que crea 58–63 pipelines y 4,6–8 MB de texturas. Ese fotograma tarda poco (229–488 ms), y el
+tirón grande es una espera a la GPU con 0 pipelines: la GPU sigue con ese trabajo, y lo paga un fotograma posterior.
+En un móvil real hay que leer la línea en el registro que copia el usuario.
+
 ## Qué puede pasar y qué contar
 
 Es la primera vez que el juego real pasará por esta cadena. Lo esperable es encontrar fallos nuevos. Para cada

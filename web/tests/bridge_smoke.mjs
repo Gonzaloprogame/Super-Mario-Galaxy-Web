@@ -51,6 +51,11 @@ if (r && !r.error) {
   const x = r.xfb;
   const e = r.efb;
   check(r.frames > 0, `fotogramas GX dibujados por Aurora: ${r.frames}`);
+  // The frame pacing (web/host/aurora_bridge.cpp, smg_bridge_pacing): each frame's time and where it went, said in the
+  // host's report every 10 s; here once, after the scene's first frames
+  const pacing = lines.map((l) => /^\[bridge\] pacing: (\d+) frames, median ([\d.]+) ms, 95th ([\d.]+) ms.*?(; frame \d+ \d+ ms \(waiting for the game \d+, processing \d+, waiting for the GPU \d+, ending \d+; \d+ pipelines, \d+ KB of textures\))?$/.exec(l)).find(Boolean);
+  check(!!pacing && Number(pacing[1]) >= 1 && Number(pacing[2]) > 0 && Number(pacing[3]) >= Number(pacing[2]) && !!pacing[4],
+        `el ritmo de los fotogramas: ${pacing ? pacing[0].slice(18, 200) : 'sin línea'}`);
   // The frame's draw-done is answered once Aurora has read its stream, before the frame is submitted and presented
   // (web/host/aurora_bridge.cpp, block 26): the game's next frame overlaps this one's end. Every frame drawn so far
   // was answered that way (the count is read after the frames, so it can be one ahead).

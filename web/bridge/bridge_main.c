@@ -229,6 +229,9 @@ int smg_bridge_scene_frame_done(void) {
                        smg_bridge_last_storage());
         snprintf(sReport + at, sizeof(sReport) - at, "}");
         printf("[bridge] %s\n", sReport);
+        char pacing[768];
+        smg_bridge_pacing(pacing, sizeof(pacing)); /* the frames so far (bridge_smoke.mjs reads the line) */
+        printf("[bridge] pacing: %s\n", pacing);
         char status[320];
         smg_bridge_describe(status, sizeof(status));
         printf("[bridge] status: %s\n", status);

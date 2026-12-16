@@ -31,6 +31,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <mutex>
 #include <vector>
 
 #include <nebula_game_api.h>
@@ -115,6 +116,62 @@ void set_phase(Phase phase) {
     g_phaseSinceMs.store(now_ms(), std::memory_order_relaxed);
   }
 }
+// Frame pacing (the host's report every 10 s: smg_bridge_pacing). Each frame's time since the previous frame ended,
+// and where the render thread spent it: waiting for the game's stream (the game's thread was late), processing the
+// stream, waiting for the GPU (a frame's staging buffer), ending it (submitting, presenting); and the pipelines it
+// created and the textures it uploaded. The slow frames (a player's drops) say what they waited for.
+struct FrameSample {
+  float ms = 0.f, game = 0.f, process = 0.f, gpu = 0.f, end = 0.f;
+  uint32_t pipelines = 0, textureKB = 0, frame = 0;
+};
+constexpr size_t PacingWorst = 3;
+std::mutex g_pacingMutex;
+std::vector<float> g_pacingIntervals; // this report's frames
+FrameSample g_pacingWorst[PacingWorst];
+double g_lastFrameEnd = 0.0;
+uint64_t g_lastFramePhase[PhaseCount];
+uint32_t g_lastPipelines = 0;
+
+void note_frame_end(const AuroraStats* stats, uint32_t frame) {
+  set_phase(PhaseEndFrame); // the ending so far, counted in this frame
+  const double now = emscripten_get_now();
+  uint64_t delta[PhaseCount];
+  for (int i = 0; i < PhaseCount; ++i) {
+    const uint64_t total = g_phaseUs[i].load(std::memory_order_relaxed);
+    delta[i] = total - g_lastFramePhase[i];
+    g_lastFramePhase[i] = total;
+  }
+  const uint32_t pipelines = stats != nullptr ? stats->createdPipelines : g_lastPipelines;
+  FrameSample sample;
+  sample.ms = static_cast<float>(now - g_lastFrameEnd);
+  sample.game = delta[PhaseWaiting] / 1000.f;
+  sample.process = (delta[PhaseSpan] + delta[PhasePeeks] + delta[PhaseMarker] + delta[PhaseDrain]) / 1000.f;
+  sample.gpu = (delta[PhaseBeginFrame] + delta[PhaseBeginRefused]) / 1000.f;
+  sample.end = delta[PhaseEndFrame] / 1000.f;
+  sample.pipelines = pipelines - g_lastPipelines;
+  sample.textureKB = stats != nullptr ? stats->lastTextureUploadSize >> 10 : 0;
+  sample.frame = frame;
+  g_lastPipelines = pipelines;
+  const bool first = g_lastFrameEnd == 0.0;
+  g_lastFrameEnd = now;
+  if (first) {
+    return;
+  }
+  std::lock_guard lock{g_pacingMutex};
+  if (g_pacingIntervals.size() < 8192) {
+    g_pacingIntervals.push_back(sample.ms);
+  }
+  for (size_t i = 0; i < PacingWorst; ++i) {
+    if (sample.ms > g_pacingWorst[i].ms) {
+      for (size_t j = PacingWorst - 1; j > i; --j) {
+        g_pacingWorst[j] = g_pacingWorst[j - 1];
+      }
+      g_pacingWorst[i] = sample;
+      break;
+    }
+  }
+}
+
 int g_headless = 0;
 
 constexpr uint32_t MaxPeeks = 16;
@@ -679,7 +736,9 @@ void* render_main(void*) {
       }
       aurora_end_frame();
       frameOpen = false;
-      if (const AuroraStats* stats = aurora_get_stats()) {
+      const AuroraStats* stats = aurora_get_stats();
+      note_frame_end(stats, g_frames.load(std::memory_order_relaxed) + 1);
+      if (stats != nullptr) {
         raise_peak(g_peakStorage, stats->lastStorageSize);
         g_lastStorage.store(stats->lastStorageSize, std::memory_order_relaxed);
         raise_peak(g_peakUniform, stats->lastUniformSize);
@@ -793,6 +852,41 @@ extern "C" void smg_bridge_phase_times(char* out, size_t size) {
            drawn, delta[PhaseWaiting] * per, delta[PhaseBeginFrame] * per, delta[PhaseBeginRefused] * per,
            delta[PhaseSpan] * per, delta[PhasePeeks] * per, delta[PhaseDrain] * per, delta[PhaseEndFrame] * per,
            delta[PhaseMarker] * per);
+}
+
+// The frames since the last call: how many, their median and 95th percentile time, how many took over twice the median
+// or over 50 ms (under 20 fps), and the slowest three with where their time went
+extern "C" void smg_bridge_pacing(char* out, size_t size) {
+  std::vector<float> intervals;
+  FrameSample worst[PacingWorst];
+  {
+    std::lock_guard lock{g_pacingMutex};
+    intervals.swap(g_pacingIntervals);
+    std::copy(std::begin(g_pacingWorst), std::end(g_pacingWorst), worst);
+    std::fill(std::begin(g_pacingWorst), std::end(g_pacingWorst), FrameSample{});
+  }
+  if (intervals.empty()) {
+    snprintf(out, size, "no frames");
+    return;
+  }
+  std::vector<float> sorted = intervals;
+  std::sort(sorted.begin(), sorted.end());
+  const float median = sorted[sorted.size() / 2];
+  const float p95 = sorted[std::min(sorted.size() - 1, sorted.size() * 95 / 100)];
+  const auto over = [&](float limit) {
+    return static_cast<unsigned>(sorted.end() - std::upper_bound(sorted.begin(), sorted.end(), limit));
+  };
+  int used = snprintf(out, size, "%zu frames, median %.1f ms, 95th %.1f ms; over twice the median %u, over 50 ms %u",
+                      sorted.size(), median, p95, over(2.f * median), over(50.f));
+  for (const FrameSample& w : worst) {
+    if (w.ms <= 0.f || used < 0 || static_cast<size_t>(used) >= size) {
+      break;
+    }
+    used += snprintf(out + used, size - used,
+                     "; frame %u %.0f ms (waiting for the game %.0f, processing %.0f, waiting for the GPU %.0f, "
+                     "ending %.0f; %u pipelines, %u KB of textures)",
+                     w.frame, w.ms, w.game, w.process, w.gpu, w.end, w.pipelines, w.textureKB);
+  }
 }
 
 extern "C" int32_t* smg_bridge_render_debug(void) { return &g_renderDebug; }
