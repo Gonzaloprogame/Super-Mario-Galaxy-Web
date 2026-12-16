@@ -35,6 +35,17 @@ jugando. Esta lista es para eso. La rellena quien juega, en un PC o un móvil, c
 - [ ] Jugar como Luigi (si se llega a desbloquear).
 - [ ] La batalla final, el final con sus vídeos y los créditos.
 
+## La imagen (hito 5: «se ve como en la consola»)
+Mientras juegas, fíjate en esto. Si algo se ve raro, di dónde (galaxia y estrella) y qué se ve.
+- [ ] Nada aparece negro, rosa, a cuadros o parpadeando donde no debería.
+- [ ] Agua y superficies que reflejan o deforman lo que hay detrás (ondas, cristal, lava).
+- [ ] Brillos y halos: estrellas, trozos de estrella, el Cometa, luces de las galaxias.
+- [ ] Sombras bajo Mario y los enemigos.
+- [ ] Transparencias: humo, nubes, efectos de partículas, la burbuja de Mario.
+- [ ] El fondo del espacio y los planetas lejanos.
+- [ ] Los menús, el mapa de galaxias, el HUD (vidas, trozos de estrella, monedas) y los textos.
+- [ ] Las transiciones entre escenas (fundidos, el viaje entre planetas).
+
 ## Notas
 - Dispositivo y navegador:
 - Fps aproximados (el contador de la esquina):
