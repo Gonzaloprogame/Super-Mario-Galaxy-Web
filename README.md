@@ -10,7 +10,7 @@
 **Sin instalar nada. Sin emulador. Con tu propia copia del juego.**
 
 [![Estado](https://img.shields.io/badge/estado-candidata%201.0.0-ffb36b?style=for-the-badge)](#-estado-del-proyecto)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-1.0.0--rc.3-7b8cff?style=for-the-badge)](#-novedades-de-la-100-rc3)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-1.0.0--rc.4-7b8cff?style=for-the-badge)](#-novedades-de-la-100-rc4)
 [![Licencia](https://img.shields.io/badge/licencia-GPL--3.0-b06bff?style=for-the-badge)](LICENSE)
 
 [![WebAssembly](https://img.shields.io/badge/WebAssembly-654FF0?logo=webassembly&logoColor=white)](#-cómo-funciona)
@@ -33,7 +33,7 @@
 ---
 
 > [!WARNING]
-> ### 🚧 Versión 1.0.0-rc.3, candidata a la 1.0.0: falta confirmar jugando de principio a fin
+> ### 🚧 Versión 1.0.0-rc.4, candidata a la 1.0.0: falta confirmar jugando de principio a fin
 > Comprobado con un disco real:
 > - **Las 105 misiones** a las que se puede entrar cargan y aguantan jugadas a ciegas 2 minutos cada una, sin
 >   errores ni cierres de la página.
@@ -145,7 +145,7 @@ de inmediato.
 
 ## 📊 Estado del proyecto
 
-**Versión 1.0.0-rc.3** ([novedades](#-novedades-de-la-100-rc3)). Así está cada parte, con lo que de verdad se ha
+**Versión 1.0.0-rc.4** ([novedades](#-novedades-de-la-100-rc4)). Así está cada parte, con lo que de verdad se ha
 comprobado (*fecha de esta tabla: 11 de diciembre de 2026*):
 
 | Parte | Estado | Detalle |
@@ -339,9 +339,9 @@ Se guardan en el almacenamiento del navegador para esa página. Si borras los da
 
 ---
 
-## 🆕 En camino a la 1.0.0 (en la rama, aún sin publicar)
+## 🆕 Novedades de la 1.0.0-rc.4
 
-Bloques 26 a 28 de `docs/PROGRESO_AUTONOMO.md`:
+Bloques 26 a 30 de `docs/PROGRESO_AUTONOMO.md`:
 
 - 🌍 **La página en seis idiomas:** español, English, português, français, italiano y deutsch. Sigue el idioma del
   navegador, se cambia con los botones de arriba y se recuerda. El idioma del juego se elige aparte, como antes.
@@ -360,6 +360,13 @@ Bloques 26 a 28 de `docs/PROGRESO_AUTONOMO.md`:
   pesado cada pocos segundos mientras juegas. El informe de errores cuenta los tirones que veas.
 - ⚡ **Rendimiento:** el juego ya no espera a que cada fotograma se envíe a la GPU, solo a que se lea. En el entorno
   de pruebas no se nota (allí la GPU emulada es el límite); ayuda en equipos donde el render espera al juego.
+- 🚀 **Un renderizador más ligero:** el estado de dibujo se fija una vez por pase, cada array se sube una sola vez por
+  fotograma y las copias de la imagen reutilizan lo que ya crearon (de 11 objetos nuevos por fotograma a 0 en el
+  jardín). Medido en Android: unos 30 fps en el jardín del castillo (antes 22–33).
+- 🖼️ **Los 44 escenarios con gráficos:** todos cargan y dibujan sin errores del renderizador.
+- 📈 **De dónde salen los bajones:** cada 10 s, el registro dice cuánto tardan los fotogramas y en qué esperan los
+  más lentos (al juego, a la GPU, a compilar shaders o a subir texturas). Si notas tirones, «Copiar el registro» nos
+  dice qué arreglar.
 
 ## 🆕 Novedades de la 1.0.0-rc.3
 
