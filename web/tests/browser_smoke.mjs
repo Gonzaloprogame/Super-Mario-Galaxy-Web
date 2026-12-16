@@ -91,7 +91,7 @@ async function run(url, pak, timeoutMs, mode = 'diagnostic', contextOptions = {}
     await page.selectOption('#mode', mode);
     if (options.language !== undefined) await page.selectOption('#language', String(options.language));
     await page.fill('#seconds', '2');
-    await page.click('#run');
+    await page.click(options.click || '#run');
     // A run that never ends is a result too: its state stays 'running'
     await page.waitForFunction(() => ['done', 'error'].includes(document.body.dataset.state), null, { timeout: timeoutMs })
       .catch(() => {});
@@ -543,6 +543,29 @@ await withServer('isolated', async (url) => {
           `gira de prueba: el host lee paradas, eventos y ajustes ("${summary}")`);
     check(/unknown setting 'bogus=1'/.test(t.log) && /unknown test event 'dance@10' at AstroGalaxy/.test(t.log),
           'gira de prueba: un ajuste o un evento desconocido se dice en el registro');
+  }
+
+  // «Preparar todos los shaders» (web/shell/app.js, WARMUP_STOPS): the engine with graphics, whatever the mode chosen,
+  // the host's tour of the 44 galaxies with the setting warmup=1, muted, and the saved game neither given nor kept (a
+  // save stored before stays as it was). The fixture has no game, so the tour itself is checked with the disc
+  // (web/tests/warmup_disc_check.mjs).
+  {
+    const save = new Uint8Array([83, 77, 71, 78, 0, 0, 0, 0]);
+    const w = await run(url, join(fixtures, 'fixture_emptydol.pak'), 180000, 'diagnostic', {}, {
+      click: '#warmup',
+      before: async (page) => page.evaluate((bytes) => nandStore.put('RMGE01', new Uint8Array(bytes)), [...save]),
+      after: async (page) => page.evaluate(async () => ({ kept: [...(await nandStore.get('RMGE01') || [])],
+        muted: globalThis.smgAudio.muted, stops: globalThis.smgWarmupStops,
+        runDisabled: document.getElementById('run').disabled, warmupDisabled: document.getElementById('warmup').disabled })),
+    });
+    const summary = (/\[host\] tour: \d+ stops[^\n]*/.exec(w.log) || [''])[0];
+    check(w.after.stops === 44 && /tour: 44 stops, 300 scene frames apart, 0 test events;.*, preparing shaders$/.test(summary),
+          `preparar shaders: el host recibe las 44 galaxias y el ajuste ("${summary}")`);
+    check(/\[aurora INFO: aurora\] Aurora initializing/.test(w.log) && /la partida guardada no se usa ni se toca/.test(w.log) &&
+          !/partida guardada de RMGE01/.test(w.log) && w.after.kept.join(',') === [...save].join(','),
+          'preparar shaders: con gráficos aunque el modo diga diagnóstico, sin dar la partida al motor y sin cambiarla');
+    check(w.after.muted === true && w.after.runDisabled === w.after.warmupDisabled,
+          `preparar shaders: sin sonido, y los dos botones a la vez (${JSON.stringify(w.after)})`);
   }
 
   // The saved game as a file (web/shell/app.js): loaded whole or not at all, the one before kept apart, downloaded as

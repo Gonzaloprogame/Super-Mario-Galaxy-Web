@@ -499,7 +499,8 @@ addEventListener('pagehide', () => {
 // The game's sound (web/shell/audio_worklet.js): its context is made at the click that starts the engine (browsers
 // start sound only after a gesture), and the engine's ring of samples is handed to it when the worker says where it
 // is. globalThis.smgAudio: {context, node, ring} for the tests.
-const audio = { context: null, node: null, ring: null, ready: null };
+// muted: the shader preparation plays the galaxies without sound (applyVolume)
+const audio = { context: null, node: null, ring: null, ready: null, muted: false };
 globalThis.smgAudio = audio;
 
 function startAudio() {
@@ -530,13 +531,39 @@ function attachAudio(buffer, address) {
   }
 }
 
-async function start() {
+// «Run» and «Prepare every shader» start the engine: one at a time
+function setRunDisabled(disabled) {
+  $('run').disabled = disabled;
+  $('warmup').disabled = disabled;
+}
+
+// «Preparar todos los shaders» (docs/MOTOR_WEB.md): the engine, with graphics and the user's disc, visits these stops
+// through the host's tour (web/host/headless_host.c, the setting warmup=1), WARMUP_FRAMES scene frames each, and Aurora
+// learns the pipelines each one draws. The list is kept as in any session (RMGE01.pipelines), so from the next start
+// the loading screen builds them all before the game. The galaxies of Nebula's kGalaxyStages
+// (third_party/nebula/runtime/include/galaxy/gx/galaxy_select.h), their first mission, with the garden before them and
+// the final galaxy after. The saved game is not given to the engine, and what the engine saves is not kept.
+const WARMUP_STOPS = [
+  'PeachCastleGardenGalaxy', 'AstroGalaxy', 'EggStarGalaxy', 'HoneyBeeKingdomGalaxy', 'SurfingLv1Galaxy',
+  'FlipPanelExGalaxy', 'TriLegLv1Galaxy', 'StarDustGalaxy', 'BattleShipGalaxy', 'TamakoroExLv1Galaxy',
+  'BreakDownPlanetGalaxy', 'KoopaBattleVs1Galaxy', 'HeavenlyBeachGalaxy', 'PhantomGalaxy', 'CubeBubbleExLv1Galaxy',
+  'OceanFloaterLandGalaxy', 'KoopaJrShipLv1Galaxy', 'CosmosGardenGalaxy', 'IceVolcanoGalaxy', 'SandClockGalaxy',
+  'HoneyBeeExGalaxy', 'KoopaBattleVs2Galaxy', 'ReverseKingdomGalaxy', 'OceanRingGalaxy', 'FactoryGalaxy',
+  'SkullSharkGalaxy', 'FloaterOtaKingGalaxy', 'OceanPhantomCaveGalaxy', 'CannonFleetGalaxy', 'HellProminenceGalaxy',
+  'DarkRoomGalaxy', 'KoopaBattleVs3Galaxy', 'HeavensDoorGalaxy', 'BeltConveyerExGalaxy', 'CocoonExGalaxy',
+  'TearDropGalaxy', 'FishTunnelGalaxy', 'TransformationExGalaxy', 'SnowCapsuleGalaxy', 'TeresaMario2DGalaxy',
+  'CubeBubbleExLv2Galaxy', 'TamakoroExLv2Galaxy', 'SurfingLv2Galaxy', 'PeachCastleFinalGalaxy',
+].map((stage) => `${stage}:1`);
+const WARMUP_FRAMES = 300;
+globalThis.smgWarmupStops = WARMUP_STOPS.length;
+
+async function start({ warmup = false } = {}) {
   const file = $('pak').files[0];
   if (!file) {
     setStatus('status.nofile', 'error');
     return;
   }
-  const mode = $('mode').value;
+  const mode = warmup ? 'graphics' : $('mode').value;
   if (mode === 'graphics' && !hasWebGPU) {
     setStatus('status.nowebgpu', 'error');
     return;
@@ -547,7 +574,7 @@ async function start() {
     setStatus('status.noseconds', 'error');
     return;
   }
-  $('run').disabled = true;
+  setRunDisabled(true);
   if (mode === 'graphics') {
     startAudio();
   }
@@ -556,6 +583,8 @@ async function start() {
   if (mode === 'graphics') {
     requestAnimationFrame(() => $('screen-card').scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
+  audio.muted = warmup;
+  applyVolume();
   setStatus('status.loading', { name: file.name, mb: (file.size / 2 ** 20).toFixed(1) });
   globalThis.smgReport?.start({ mode, labelKey: engine.labelKey });
   const worker = new Worker(engine.script);
@@ -574,7 +603,7 @@ async function start() {
     presenter.onFatal = null;
     setTimeout(() => {
       worker.terminate();
-      $('run').disabled = false;
+      setRunDisabled(false);
     }, 3000);
   };
   // The engine's end, as Emscripten reports it (the worker's 'exit') or as the host announces it on the presenter's
@@ -599,7 +628,7 @@ async function start() {
     }
     setTimeout(() => {
       worker.terminate();
-      $('run').disabled = false;
+      setRunDisabled(false);
     }, 1500);
   };
   // Before the end: the host's last lines (its final report) are still in the watch log
@@ -680,6 +709,31 @@ async function start() {
         // Where the render thread counts the shaders it builds before the game (web/host/aurora_bridge.cpp)
         loading.attach(data.buffer, data.address);
         break;
+      case 'warmup':
+        // The shader preparation's progress (web/host/headless_host.c, post_warmup); past the last stop, its end: the
+        // list came just before ('pipelines'), and the engine ends here
+        if (!warmup) {
+          break;
+        }
+        if (data.stop <= data.stops) {
+          setStatus('status.warmup', { stop: data.stop, stops: data.stops, shaders: data.shaders });
+          log(`[página] preparando shaders: parada ${data.stop} de ${data.stops}, ${data.stage}; ${data.shaders} shaders`);
+        } else if (!ended) {
+          ended = true;
+          log(`[página] shaders preparados: ${data.shaders}; se precompilarán en cada arranque`);
+          presenter.onExit = null;
+          controls.detach();
+          loading.stop();
+          setStatus('status.warmup.done', { shaders: data.shaders }, 'ok');
+          document.body.dataset.state = 'done';
+          audio.muted = false;
+          applyVolume();
+          setTimeout(() => {
+            worker.terminate();
+            setRunDisabled(false);
+          }, 1500);
+        }
+        break;
       case 'pipelines':
         // The pipelines known now: kept for the next session's loading screen
         if (cacheKey && data.count !== keptShaders) {
@@ -708,7 +762,7 @@ async function start() {
         if (data.key) setStatus(data.key, data.vars || {}, 'error');
         else setStatus(data.text, 'error');
         document.body.dataset.state = 'error';
-        $('run').disabled = false;
+        setRunDisabled(false);
         break;
       case 'exit':
         loading.stop();
@@ -735,7 +789,7 @@ async function start() {
     controls.detach();
     setTimeout(() => {
       worker.terminate();
-      $('run').disabled = false;
+      setRunDisabled(false);
     }, 1500);
   };
   worker.onerror = (event) => {
@@ -751,14 +805,18 @@ async function start() {
   };
   // The saves this browser kept for this disc
   const disc = await inspect(file).catch(() => ({}));
-  const nand = disc.id ? await nandStore.get(disc.id) : null;
+  const nand = disc.id && !warmup ? await nandStore.get(disc.id) : null;
+  if (warmup) {
+    log(`[página] preparando todos los shaders: ${WARMUP_STOPS.length} galaxias, ${WARMUP_FRAMES} fotogramas cada una;` +
+        ' la partida guardada no se usa ni se toca');
+  }
   if (nand) {
     log(`[página] partida guardada de ${disc.id} en este navegador: ${nand.length} bytes`);
     // The copy the session starts from, kept apart before the game can write over it: if the engine cannot read it
     // (a damaged copy, a format a later version changes), the next save would replace it with an empty NAND
     await nandStore.put(`${disc.id}.anterior`, nand);
   }
-  presenter.onNand = (id, data) => nandStore.put(id, data);
+  presenter.onNand = warmup ? null : (id, data) => nandStore.put(id, data);
   // The shaders (pipelines) this browser kept for this disc from earlier sessions (Aurora patch 0026): built before
   // the game starts, with the loading screen's bar. A start whose preload did not finish (the page closed, or a
   // pipeline the renderer cannot build) leaves its mark: then the list is dropped, so it can never block the start.
@@ -800,8 +858,8 @@ async function start() {
   const hangtestParam = new URLSearchParams(location.search).get('hangtest');
   const hangtest = { 1: 'hangtest', yield: 'hangtest-yield', trap: 'hangtest-trap', nullwrite: 'hangtest-nullwrite' }[hangtestParam] || '';
   // ?tour=Stage:scenario,...&tourframes=N: the galaxy tour (web/host/headless_host.c), every N scene frames
-  const tour = new URLSearchParams(location.search).get('tour') || '';
-  const tourFrames = Number(new URLSearchParams(location.search).get('tourframes')) || 0;
+  const tour = warmup ? [...WARMUP_STOPS, 'warmup=1'].join(',') : new URLSearchParams(location.search).get('tour') || '';
+  const tourFrames = warmup ? WARMUP_FRAMES : Number(new URLSearchParams(location.search).get('tourframes')) || 0;
   worker.postMessage({ file, seconds, language: Number($('language').value), label: engine.label, nand, debug, hangtest,
                        tour, tourFrames, pipelines });
   loading.start(engine.label, !!pipelines, pendingKey);
@@ -811,17 +869,18 @@ const missing = requirements();
 if (missing.length) {
   setStatus('status.missing', { list: missing.join('; ') }, 'error');
   document.body.dataset.state = 'unsupported';
-  $('run').disabled = true;
+  setRunDisabled(true);
 } else {
   setStatus('status.ready');
   document.body.dataset.state = 'ready';
 }
-$('run').addEventListener('click', start);
+$('run').addEventListener('click', () => start());
+$('warmup').addEventListener('click', () => start({ warmup: true }));
 
 // The page's own controls: the volume (the AudioWorklet's gain), full screen for the screen and its controls, and
 // the drop zone's highlight while a file is dragged over it
 function applyVolume() {
-  const value = Number($('volume').value) / 100;
+  const value = audio.muted ? 0 : Number($('volume').value) / 100;
   if (audio.node !== null) {
     audio.node.port.postMessage({ type: 'volume', value });
   }

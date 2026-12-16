@@ -452,6 +452,26 @@ lo dice, y la barra es la cuenta del hilo de render en la memoria compartida.
 `browser_smoke.mjs` comprueba que la pantalla aparece y se va al empezar el juego, que sin lista lo dice, que una
 lista ilegible se rechaza sin impedir el arranque y que una precarga sin terminar hace que se descarte la lista.
 
+### «Preparar todos los shaders» (2026-12-16)
+
+La lista guardada solo conoce lo ya jugado: la primera vez que se entra en una galaxia, sus *pipelines* se crean
+en mitad del juego (en el contenedor, unos 60 por escenario, seguidos de una espera larga a la GPU). El botón
+«⚡ Preparar todos los shaders», en las opciones, los aprende todos de una vez:
+
+- Arranca el motor con gráficos (aunque el modo diga diagnóstico) y la gira del host con las 44 paradas de
+  `WARMUP_STOPS` (`web/shell/app.js`: el jardín, las galaxias de `kGalaxyStages` de Nebula con su primera misión y la
+  galaxia final), 300 fotogramas de escena cada una, y el ajuste `warmup=1`.
+- Con `warmup=1`, el host avisa a la página en cada parada (`{type: 'warmup'}`: la barra de estado dice «galaxia N
+  de 44») y, al terminar, manda la lista de *pipelines* aunque no haya cambiado. La página la guarda como en
+  cualquier sesión (`RMGE01.pipelines`, con lo que ya había) y cierra el motor.
+- Sin sonido. **La partida guardada no se da al motor y lo que el motor guarde no se conserva**: la gira cambia de
+  galaxia con las llamadas del juego y no debe tocar la partida del usuario.
+- Lo que no cubre: lo que solo aparece al avanzar dentro de un nivel o en otras misiones. Eso se sigue aprendiendo
+  jugando, como antes.
+- Pruebas: `browser_smoke.mjs` (con el disco de prueba: el host recibe las 44 paradas y el ajuste, motor con
+  gráficos, partida intacta, sin sonido) y, con el disco del usuario, `web/tests/warmup_disc_check.mjs` (las 44
+  paradas, la lista guardada, la partida intacta y el arranque siguiente compilando la lista entera).
+
 ## Gira de galaxias (2026-11-02)
 
 `?tour=Galaxia:misión,Galaxia:misión,…&tourframes=N` hace que el host cambie de galaxia cada N fotogramas de escena

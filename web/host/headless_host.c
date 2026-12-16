@@ -552,6 +552,9 @@ static int sTourGrandStarsSet, sTourPlayerSet;
    (smg_bridge_gx_capture; tools/perf/gx_bench.mjs) */
 static uint64_t sTourCaptureAfter;
 static uint32_t sTourCaptureFrames;
+/* warmup: the page's «Preparar todos los shaders» (web/shell/app.js). Each stop and the end are posted to the page, and
+   at the end the pipelines known are posted to be kept, whatever their count (docs/MOTOR_WEB.md) */
+static int sTourWarmup;
 
 /* One event, "kind@frame"; 0 when it is not one */
 static int tour_event_parse(const char* text, TourEvent* event) {
@@ -606,6 +609,8 @@ static int tour_setting_parse(const char* text) {
     } else if (strncmp(text, "gxcapture=", 10) == 0 && strchr(text, ':') != NULL) {
         sTourCaptureAfter = (uint64_t)atoi(text + 10);
         sTourCaptureFrames = (uint32_t)atoi(strchr(text, ':') + 1);
+    } else if (strcmp(text, "warmup=1") == 0) {
+        sTourWarmup = 1;
     } else {
         return 0;
     }
@@ -676,9 +681,56 @@ static void tour_parse(const char* spec, const char* frames) {
         p = end + 1;
     }
     host_log("[host] tour: %zu stops, %" PRIu64 " scene frames apart, %zu test events; settings: grand stars %d, "
-             "%zu event flags, player %s\n",
+             "%zu event flags, player %s%s\n",
              sTourStops, sTourFrames, events, (int)sTourGrandStars, sTourFlagCount,
-             sTourPlayer < 0 ? "as saved" : sTourPlayer == 1 ? "luigi" : "mario");
+             sTourPlayer < 0 ? "as saved" : sTourPlayer == 1 ? "luigi" : "mario",
+             sTourWarmup ? ", preparing shaders" : "");
+}
+
+/* The pipelines known now, posted to the page to keep (IndexedDB) for the next session's loading screen (Aurora patch
+   0026): when their count changed since the last post, or always with `force` */
+static void post_pipelines(int force) {
+#if defined(SMG_HOST_AURORA) && defined(__EMSCRIPTEN__)
+    static uint32_t keptCount;
+    const uint32_t count = smg_bridge_pipeline_cache_count();
+    if (count == keptCount && !force) {
+        return;
+    }
+    keptCount = count;
+    const uint8_t* blob = NULL;
+    size_t size = 0;
+    smg_bridge_pipeline_cache_export(&blob, &size);
+    EM_ASM(
+        {
+            if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
+                postMessage({type : 'pipelines', data : HEAPU8.slice($0, $0 + $1), count : $2});
+            }
+        },
+        blob, size, count);
+#else
+    (void)force;
+#endif
+}
+
+/* The shader preparation's progress, for the page: stop `stop` of `stops` (0 of N: started; N+1: done) */
+static void post_warmup(size_t stop, size_t stops, const char* stage) {
+#if defined(__EMSCRIPTEN__)
+    uint32_t count = 0;
+#if defined(SMG_HOST_AURORA)
+    count = smg_bridge_pipeline_cache_count();
+#endif
+    EM_ASM(
+        {
+            if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
+                postMessage({type : 'warmup', stop : $0, stops : $1, stage : UTF8ToString($2), shaders : $3});
+            }
+        },
+        (uint32_t)stop, (uint32_t)stops, stage, count);
+#else
+    (void)stop;
+    (void)stops;
+    (void)stage;
+#endif
 }
 
 static int svc_test_scene_frame(void* user, NebulaTestAction* action) {
@@ -776,6 +828,10 @@ static int svc_test_scene_frame(void* user, NebulaTestAction* action) {
     if (sTourNext == sTourStops) {
         sTourDone = 1;
         host_log("[host] tour: done, %zu stops in %.0f s\n", sTourStops, elapsed);
+        if (sTourWarmup) {
+            post_pipelines(1); /* the last stop's, before the page ends the engine */
+            post_warmup(sTourStops + 1, sTourStops, "");
+        }
         return 0;
     }
     action->kind = NEBULA_TEST_CHANGE_STAGE;
@@ -784,6 +840,9 @@ static int svc_test_scene_frame(void* user, NebulaTestAction* action) {
     host_log("[host] tour: stop %zu of %zu, %s scenario %d (scene frame %" PRIu64 ", %.0f s)\n", sTourNext + 1,
              sTourStops, action->stage, (int)action->scenario, sSceneFrames, elapsed);
     sTourNext++;
+    if (sTourWarmup) {
+        post_warmup(sTourNext, sTourStops, action->stage);
+    }
     return 1;
 }
 
@@ -837,29 +896,15 @@ static void svc_game_stage(void* user, const char* name) {
         fprintf(stderr, "[host] stage: %s\n", sStage);
     }
 #if defined(SMG_HOST_AURORA) && defined(__EMSCRIPTEN__)
-    /* The pipelines known now, for the page to keep (IndexedDB) for the next session's loading screen: at each stage
-       change and every ~10 s of scenes, when there are new ones */
+    /* The pipelines known now, for the page to keep: at each stage change and every ~10 s of scenes, when there are
+       new ones */
     {
-        static uint32_t scenes, keptCount;
+        static uint32_t scenes;
         static char exportedStage[sizeof(sStage)];
-        const int changed = strcmp(stage, exportedStage) != 0;
-        if (++scenes >= 600 || changed) {
+        if (++scenes >= 600 || strcmp(stage, exportedStage) != 0) {
             scenes = 0;
             snprintf(exportedStage, sizeof(exportedStage), "%s", stage);
-            const uint32_t count = smg_bridge_pipeline_cache_count();
-            if (count != keptCount) {
-                keptCount = count;
-                const uint8_t* blob = NULL;
-                size_t size = 0;
-                smg_bridge_pipeline_cache_export(&blob, &size);
-                EM_ASM(
-                    {
-                        if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
-                            postMessage({type : 'pipelines', data : HEAPU8.slice($0, $0 + $1), count : $2});
-                        }
-                    },
-                    blob, size, count);
-            }
+            post_pipelines(0);
         }
     }
 #endif
