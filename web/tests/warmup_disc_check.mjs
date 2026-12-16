@@ -34,7 +34,8 @@ const server = spawn('python3', [join(root, 'tools/serve.py'), String(port), arg
                      { stdio: ['ignore', 'pipe', 'ignore'] });
 await new Promise((r) => server.stdout.once('data', r));
 const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan'] });
-const page = await browser.newPage({ viewport: { width: 900, height: 1400 } });
+// In Spanish: the status is checked by its text
+const page = await browser.newPage({ viewport: { width: 900, height: 1400 }, locale: 'es-ES' });
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(String(e)));
 

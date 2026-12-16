@@ -1035,4 +1035,9 @@ partes: que el renderizador no falle en ningún escenario (esto se comprueba aqu
     registro del usuario tras jugar.
   - Pruebas: `browser_smoke` 79/79 (una pasada con 1 fallo mientras la gira cargaba la máquina; repetida sola, 79/79),
     `bridge_smoke`, `run_os_tests`, i18n y sonido pasan.
+- Versión 1.0.0-rc.4 publicada (gh-pages 5dcaca6): bloques 26 a 30 en las novedades del README.
+- **Botón «Preparar todos los shaders»** (petición del usuario; `docs/MOTOR_WEB.md`): la gira del host por las 44
+  galaxias con `warmup=1`, sin sonido ni partida, y la lista de shaders guardada para la pantalla de carga. Con el
+  disco: 44 de 44 paradas en 46,8 min (GPU emulada), 1435 shaders, partida intacta, y el arranque siguiente los compila
+  todos en 364 ms. `browser_smoke` 82/82.
 

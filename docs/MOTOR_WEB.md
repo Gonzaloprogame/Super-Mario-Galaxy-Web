@@ -472,6 +472,20 @@ en mitad del juego (en el contenedor, unos 60 por escenario, seguidos de una esp
   gráficos, partida intacta, sin sonido) y, con el disco del usuario, `web/tests/warmup_disc_check.mjs` (las 44
   paradas, la lista guardada, la partida intacta y el arranque siguiente compilando la lista entera).
 
+**Comprobado** con el disco del usuario en el contenedor (GPU emulada, unos 4 fps), `warmup_disc_check.mjs`:
+
+| Qué | Resultado |
+|---|---|
+| Paradas | 44 de 44, sin errores del renderizador ni de la página |
+| Tiempo | 46,8 min aquí; en un equipo con GPU real, menos (cada parada es su carga más 300 fotogramas) |
+| Shaders aprendidos | 1435 (3,9 MB de lista); los que más suman: la primera mitad de la lista de galaxias |
+| Partida guardada | igual byte a byte |
+| Arranque siguiente | 1435 aceptados, 0 rechazados, **1435 compilados en 364 ms** en la pantalla de carga |
+
+La primera pasada dio un fallo de la propia prueba: comparaba el estado en español y el navegador de la prueba
+estaba en inglés (el texto en inglés era el correcto). Corregido (la prueba fija el idioma), sin repetir la hora de
+gira.
+
 ## Gira de galaxias (2026-11-02)
 
 `?tour=Galaxia:misión,Galaxia:misión,…&tourframes=N` hace que el host cambie de galaxia cada N fotogramas de escena
