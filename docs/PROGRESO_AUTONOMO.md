@@ -1013,3 +1013,16 @@ cambia lo que más pesa y se vuelve a medir.
   ~146 KB de uniformes por fotograma (~2–3 % del hilo de render), pero el sombreador de fragmentos también los lee (la
   niebla por distancia) y el modo de líneas ya usa `instance_index`: un cambio grande en la generación de sombreadores
   para una ganancia que aquí no se puede medir por tiempo.
+
+### Bloque 30: el hito 5 hacia el 100 % (2026-12-16)
+
+El usuario quiere el hito 5 (gráficos) al 100 %. Su criterio, «las escenas se dibujan como en la consola», tiene dos
+partes: que el renderizador no falle en ningún escenario (esto se comprueba aquí) y que una persona lo vea (no).
+- **Gira con gráficos de los 44 escenarios** (300 fotogramas cada uno, versión con los parches 0028 a 0030): 44 de 44
+  cargan y dibujan. En todo el registro, un solo mensaje de Aurora: en SurfingLv1Galaxy, una etapa TEV lee una
+  coordenada de textura que ningún generador hace (indefinido en la consola; el parche 0022 la dibuja con 0). Ningún
+  «not guest memory», ninguna copia ni formato sin soporte.
+- `docs/PRUEBA_DE_PARTIDA.md` tiene una sección nueva, «La imagen», con lo que hay que mirar al jugar.
+- Panel: hito 5 del 85 al 90 %. El 100 % llega con la confirmación visual del usuario.
+- El usuario midió en Android la versión publicada (10f28da): unos 30 fps en el jardín (antes 22–33, media ~28).
+

@@ -72,6 +72,11 @@
       "texto": "Menús con el puntero: A a la primera",
       "detalle": "Arreglado y con prueba; falta que lo confirme el usuario",
       "estado": "pendiente"
+    },
+    {
+      "texto": "Los 44 escenarios, sin errores del renderizador",
+      "detalle": "Gira con gráficos del 16 de diciembre: ningún error; un aviso en SurfingLv1Galaxy (caso indefinido también en la consola). Falta la confirmación visual de una persona",
+      "estado": "hecho"
     }
   ],
   "hitos": [
@@ -103,7 +108,7 @@
       "n": 5,
       "nombre": "Gráficos con WebGPU",
       "estado": "parcial",
-      "pct": 85
+      "pct": 90
     },
     {
       "n": 6,
