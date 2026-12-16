@@ -322,8 +322,9 @@ if (process.env.SMG_SCREENSHOT && shown && shown.frames > 0) {
 }
 if (failures) console.log('--- últimas líneas ---\n' + [...lines.slice(-25), ...consoleLines.slice(-15)].join('\n'));
 // Draw state set once per render pass (Aurora patch 0028): the index buffer is bound whole once per pass and each
-// draw gives its first index; the uniform, texture and blend state is set only when it changes. Counted in the
-// render thread's worker on WebGPU's own methods, over several frames of the scene (same pixels: the checks above).
+// draw gives its first index; the uniform, texture and blend state is set only when it changes. And the EFB copies'
+// bind groups, reused (patch 0030). Counted in the render thread's worker on WebGPU's own methods, over several frames
+// of the scene (same pixels: the checks above).
 {
   const counting = await browser.newPage();
   const counters = [];
@@ -335,7 +336,14 @@ if (failures) console.log('--- últimas líneas ---\n' + [...lines.slice(-25), .
   const wrap = () => {
     if (typeof GPURenderPassEncoder === 'undefined' || globalThis.__smgCalls) return;
     // Per pass: the most index buffer bindings and indexed draws any one pass had
-    const calls = globalThis.__smgCalls = { passes: 0, setIndexBuffer: 0, drawIndexed: 0, maxSetIndexBuffer: 0, maxDrawIndexed: 0 };
+    const calls = globalThis.__smgCalls = { passes: 0, setIndexBuffer: 0, drawIndexed: 0, maxSetIndexBuffer: 0, maxDrawIndexed: 0,
+                                            copyBindGroups: 0 };
+    // Bind groups made for the EFB copies' conversion (their layout's label): reused from the cache once made
+    const createBindGroup = GPUDevice.prototype.createBindGroup;
+    GPUDevice.prototype.createBindGroup = function (descriptor) {
+      if (descriptor && descriptor.layout && /^TexCopyConv/.test(descriptor.layout.label || '')) calls.copyBindGroups++;
+      return createBindGroup.call(this, descriptor);
+    };
     const begin = GPUCommandEncoder.prototype.beginRenderPass;
     GPUCommandEncoder.prototype.beginRenderPass = function (...args) {
       const pass = begin.apply(this, args);
@@ -357,11 +365,11 @@ if (failures) console.log('--- últimas líneas ---\n' + [...lines.slice(-25), .
   await Promise.all(counters.map((w) => within(w.evaluate(wrap).catch(() => null))));
   const frames0 = await counting.evaluate(() => globalThis.smgPresenter.frames);
   await counting.waitForFunction((f) => globalThis.smgPresenter.frames >= f + 4, frames0, { timeout: 60000 }).catch(() => {});
-  const totals = { passes: 0, setIndexBuffer: 0, drawIndexed: 0, maxSetIndexBuffer: 0, maxDrawIndexed: 0 };
+  const totals = { passes: 0, setIndexBuffer: 0, drawIndexed: 0, maxSetIndexBuffer: 0, maxDrawIndexed: 0, copyBindGroups: 0 };
   for (const w of counters) {
     const c = await within(w.evaluate(() => globalThis.__smgCalls || null).catch(() => null));
     if (!c) continue;
-    for (const k of ['passes', 'setIndexBuffer', 'drawIndexed']) totals[k] += c[k];
+    for (const k of ['passes', 'setIndexBuffer', 'drawIndexed', 'copyBindGroups']) totals[k] += c[k];
     for (const k of ['maxSetIndexBuffer', 'maxDrawIndexed']) totals[k] = Math.max(totals[k], c[k]);
   }
   console.log('llamadas de WebGPU:', JSON.stringify(totals));
@@ -369,6 +377,10 @@ if (failures) console.log('--- últimas líneas ---\n' + [...lines.slice(-25), .
         `la escena tiene pases con varios dibujos indexados (hasta ${totals.maxDrawIndexed}; ${totals.drawIndexed} en ${totals.passes} pases)`);
   check(totals.setIndexBuffer > 0 && totals.maxSetIndexBuffer === 1,
         `el búfer de índices se fija una vez por pase: como mucho ${totals.maxSetIndexBuffer} en un pase, ${totals.setIndexBuffer} en total`);
+  // The scene copies the EFB to textures each frame (the copy checks above): with the bind groups cached (Aurora patch
+  // 0030) the frames counted make none; before, one per copy and frame
+  check(totals.passes > 0 && totals.copyBindGroups === 0,
+        `las copias del EFB reutilizan sus grupos de enlaces: ${totals.copyBindGroups} creados en ${totals.passes} pases`);
   await counting.close();
 }
 await browser.close();

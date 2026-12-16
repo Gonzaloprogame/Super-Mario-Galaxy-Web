@@ -1001,3 +1001,15 @@ cambia lo que más pesa y se vuelve a medir.
   - Lo que sí da sin ruido: las llamadas a WebGPU por fotograma (`--calls 1`). En el jardín son 2260: 1170
     `setBindGroup`, 745 `drawIndexed`, 159 `setPipeline`, 41 copias de búfer y 11 `createBindGroup`. Esos 1170
     `setBindGroup` (760 de ellos, los datos inmediatos de cada dibujo) son el 3,6 % del hilo de render en el perfil.
+- **Hecho: los grupos de enlaces de las copias del EFB, reutilizados** (parche de Aurora 0030; detalle en
+  `docs/MOTOR_WEB.md`).
+  - Cada copia del EFB creaba un grupo nuevo por fotograma porque llevaba dentro su desplazamiento de uniformes. Ahora
+    el desplazamiento es dinámico y el grupo sale de la caché de Aurora.
+  - Contado en el jardín (`gx_bench.mjs --calls 1`): `createBindGroup`, de 11 a 0 por fotograma. Según el perfil, eso
+    era el 2,6 % del hilo de render; por tiempo no se distingue del ruido.
+  - La imagen: tres escenarios en giras alternas, misma diferencia entre versiones que entre dos tandas de la misma.
+  - Prueba: `bridge_smoke.mjs` cuenta los grupos creados para las copias de la escena: 0; sin el parche, 84 (falla).
+- **Visto y aplazado: los datos inmediatos de cada dibujo por `firstInstance`.** Quitaría ~760 `setBindGroup` y
+  ~146 KB de uniformes por fotograma (~2–3 % del hilo de render), pero el sombreador de fragmentos también los lee (la
+  niebla por distancia) y el modo de líneas ya usa `instance_index`: un cambio grande en la generación de sombreadores
+  para una ganancia que aquí no se puede medir por tiempo.

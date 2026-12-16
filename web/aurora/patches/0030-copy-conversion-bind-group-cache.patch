@@ -1,0 +1,82 @@
+--- a/lib/gfx/tex_copy_conv.cpp
++++ b/lib/gfx/tex_copy_conv.cpp
+@@ -1,6 +1,7 @@
+ #include "tex_copy_conv.hpp"
+ 
+ #include "resources.hpp"
++#include "resource_cache.hpp"
+ 
+ #include "../internal.hpp"
+ #include "../gx/gx.hpp"
+@@ -523,6 +524,7 @@
+           .buffer =
+               wgpu::BufferBindingLayout{
+                   .type = wgpu::BufferBindingType::Uniform,
++                  .hasDynamicOffset = true,
+               },
+       },
+   };
+@@ -549,6 +551,7 @@
+           .buffer =
+               wgpu::BufferBindingLayout{
+                   .type = wgpu::BufferBindingType::Uniform,
++                  .hasDynamicOffset = true,
+               },
+       },
+   };
+@@ -615,6 +618,9 @@
+   if (!pipeline) {
+     return;
+   }
++  // The bind group is the cache's (resource_cache.cpp): the uniform range's offset is given when binding (a dynamic
++  // offset), so a copy from the same view with the same filter reuses it frame after frame. With the offset inside it,
++  // every copy of every frame created one (Super Mario Galaxy's garden: about 11 a frame, 2.6 % of the render thread).
+   wgpu::BindGroup bindGroup;
+   if (gx::is_depth_format(req.fmt)) {
+     // Skip depth copies in compatibility mode
+@@ -629,7 +635,7 @@
+         wgpu::BindGroupEntry{
+             .binding = 1,
+             .buffer = detail::resources().uniformBuffer,
+-            .offset = req.uniformRange.offset,
++            .offset = 0,
+             .size = req.uniformRange.size,
+         },
+     };
+@@ -638,7 +644,7 @@
+         .entryCount = bindGroupEntries.size(),
+         .entries = bindGroupEntries.data(),
+     };
+-    bindGroup = g_device.CreateBindGroup(&bindGroupDescriptor);
++    bindGroup = find_bind_group(bind_group_ref(bindGroupDescriptor));
+   } else {
+     const auto& sampler = req.sampleFilter == SampleFilter::Linear ? g_linearSampler : g_nearestSampler;
+     const std::array bindGroupEntries{
+@@ -653,7 +659,7 @@
+         wgpu::BindGroupEntry{
+             .binding = 2,
+             .buffer = detail::resources().uniformBuffer,
+-            .offset = req.uniformRange.offset,
++            .offset = 0,
+             .size = req.uniformRange.size,
+         },
+     };
+@@ -662,7 +668,7 @@
+         .entryCount = bindGroupEntries.size(),
+         .entries = bindGroupEntries.data(),
+     };
+-    bindGroup = g_device.CreateBindGroup(&bindGroupDescriptor);
++    bindGroup = find_bind_group(bind_group_ref(bindGroupDescriptor));
+   }
+ 
+   const std::array colorAttachments{
+@@ -681,7 +687,8 @@
+   };
+   const auto pass = cmd.BeginRenderPass(&renderPassDescriptor);
+   pass.SetPipeline(pipeline);
+-  pass.SetBindGroup(0, bindGroup);
++  const uint32_t uniformOffset = req.uniformRange.offset;
++  pass.SetBindGroup(0, bindGroup, 1, &uniformOffset);
+   pass.Draw(3);
+   pass.End();
+ }

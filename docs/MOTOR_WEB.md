@@ -563,6 +563,21 @@ Los bytes se siguen copiando en cada fotograma desde la memoria del juego: no se
 - **Descartado: no repetir uniformes iguales.** Solo el 13 % de los uniformes (unos 1,8 KB cada uno) coincide con alguno
   de los 8 anteriores: ~100 KB por fotograma.
 
+**Los grupos de enlaces de las copias del EFB, reutilizados (parche 0030):** cada copia del EFB a una textura pasa por
+un pase de conversión con un grupo de enlaces: la vista de origen, el muestreador y su rango de uniformes. El rango iba
+dentro del grupo, y como cambia en cada fotograma, Aurora creaba un grupo nuevo por copia y fotograma. En la web,
+`createBindGroup` es de las llamadas más caras: 11 por fotograma en el jardín eran el 2,6 % del hilo de render. Ahora
+el uniforme se enlaza con desplazamiento dinámico y el grupo sale de la caché de Aurora (`bind_group_ref`), así que se
+reutiliza mientras la vista sea la misma.
+- **Contado** (`tools/perf/gx_bench.mjs --calls 1`, los 120 fotogramas del jardín): `createBindGroup` de 11 a 0 por
+  fotograma; las demás llamadas, iguales.
+- **Prueba:** `bridge_smoke.mjs` cuenta los grupos creados para las copias en los fotogramas de la escena: 0 en 308
+  pases; sin el parche, 84 en 294 (falla).
+- **Con el disco:** el jardín, la playa y el acorazado cargan y dibujan igual (giras de 900 fotogramas, sin errores
+  de Aurora). La diferencia media por píxel entre versiones (1,5, 15,2 y 13,6) es la misma que entre dos tandas de la
+  versión anterior (1,3, 12,7 y 14,0): las animaciones y el momento de la captura cambian de una tanda a otra.
+- El ahorro de tiempo (~2,6 % del hilo de render, según el perfil) no se distingue del ruido de este contenedor.
+
 **Arranque lento en el teléfono:** más de un minuto hasta la pantalla de archivos, con pausas de 6 a 24 s.
 - El informe mide ahora el tiempo de las lecturas del disco (`disc reads N (bytes, X ms)`) y, en cada pausa, la
   lectura en curso. En el teléfono, las 1166 lecturas del arranque y el primer nivel (30 MB) sumaban 85 s, unos 73 ms
