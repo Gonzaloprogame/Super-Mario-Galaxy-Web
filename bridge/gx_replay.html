@@ -26,7 +26,16 @@
     // A GX trace from the engine's log (web/host/aurora_bridge.cpp, dump_trace) replayed by gx_replay.js.
     globalThis.replay = { lines: [], fatal: null, frames: null, expected: null, error: null };
     const out = document.getElementById('out');
-    const show = (t) => { globalThis.replay.lines.push(t); out.textContent = globalThis.replay.lines.join('\n'); };
+    // The log shown once per animation frame: rebuilding it at each line cost the page's thread time that grew with the
+    // log (a long replay, tools/perf/gx_bench.mjs, spent most of its time there, and the renderer waited on it)
+    let painting = false;
+    const show = (t) => {
+      globalThis.replay.lines.push(t);
+      if (!painting) {
+        painting = true;
+        requestAnimationFrame(() => { painting = false; out.textContent = globalThis.replay.lines.slice(-400).join('\n'); });
+      }
+    };
     smgAttachPresenter(document.getElementById('screen')).onFatal = (text) => {
       globalThis.replay.fatal = text;
       show(`[página] Aurora se detuvo: ${text}`);
@@ -38,6 +47,21 @@
       const text = lines.map((l) => l.replace('[gx-trace]', '').trim()).join('');
       return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
     }
+    function run(trace, loops) {
+      document.getElementById('go').disabled = true;
+      globalThis.Module = {
+        print: show,
+        printErr: show,
+        preRun: [() => {
+          Module.FS.writeFile('/trace.bin', trace);
+          if (loops > 1) Module.FS.writeFile('/loops', String(loops));
+        }],
+        onAbort: (what) => show(`[página] abortado: ${what}`),
+      };
+      const script = document.createElement('script');
+      script.src = 'gx_replay.js';
+      document.body.appendChild(script);
+    }
     document.getElementById('go').addEventListener('click', () => {
       let trace;
       try {
@@ -47,17 +71,20 @@
         show(`[página] ${error}`);
         return;
       }
-      document.getElementById('go').disabled = true;
-      globalThis.Module = {
-        print: show,
-        printErr: show,
-        preRun: [() => Module.FS.writeFile('/trace.bin', trace)],
-        onAbort: (what) => show(`[página] abortado: ${what}`),
-      };
-      const script = document.createElement('script');
-      script.src = 'gx_replay.js';
-      document.body.appendChild(script);
+      run(trace, 1);
     });
+    // ?bench=<file>&loops=N (tools/perf/gx_bench.mjs): a capture of the GX stream (the tour's gxcapture=), binary,
+    // replayed N times over
+    const params = new URLSearchParams(location.search);
+    if (params.get('bench')) {
+      fetch(params.get('bench')).then((r) => {
+        if (!r.ok) throw new Error(`${params.get('bench')}: ${r.status}`);
+        return r.arrayBuffer();
+      }).then((buffer) => run(new Uint8Array(buffer), Number(params.get('loops')) || 1), (error) => {
+        globalThis.replay.error = String(error);
+        show(`[página] ${error}`);
+      });
+    }
   })();
 </script>
 </body>

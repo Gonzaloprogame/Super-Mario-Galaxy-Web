@@ -127,6 +127,12 @@
         globalThis.smgFrameLog = event.data.text;
         return;
       }
+      if (event.data.type === 'gxcapture') {
+        // A capture of the GX stream the tour asked for (gxcapture=, web/host/aurora_bridge.cpp): kept for whoever
+        // asked (tools/galaxy_tour.mjs --gx-capture); game data, never sent anywhere
+        globalThis.smgGxCapture = { frames: event.data.frames, bytes: new Uint8Array(event.data.bytes) };
+        return;
+      }
       if (event.data.type === 'exit') {
         if (presenter.onExit) {
           presenter.onExit(event.data.code);
