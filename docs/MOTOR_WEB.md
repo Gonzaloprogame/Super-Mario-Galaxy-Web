@@ -547,6 +547,22 @@ Se olvida al empezar cada pase y tras cualquier otro tipo de dibujo, que puede t
   4,6; el proceso de GPU, −10 % (hilo de órdenes) y −18 % (hilo principal) por fotograma, igual en las dos parejas.
   El hilo de render, −10 % de media, dentro del ruido de esta máquina. La imagen es la misma.
 
+**Cada array del juego, subido una vez por fotograma (parche 0029):** cada fotograma empieza sin arrays subidos. El
+primer dibujo sube la parte de un array que alcanza, y los siguientes, que alcanzan más lejos, lo subían otra vez,
+más grande (al doble cada vez), varias veces por fotograma. Medido con contadores en el jardín: de ~1,45 MB de arrays
+por fotograma, ~1,4 MB eran esas subidas repetidas, sin ninguna escritura del juego entre medias. Ahora Aurora recuerda
+hasta dónde llegó cada array en el fotograma anterior y la primera subida del fotograma toma ese tamaño de una vez.
+Los bytes se siguen copiando en cada fotograma desde la memoria del juego: no se reutiliza nada viejo.
+- **Medido** (contadores temporales, mismos recorridos): en el jardín, de 1,45 a 0,78 MB por fotograma (−46 %) y de
+  67 000 a 29 000 subidas; con la playa y el acorazado, de 1,69 GB a 0,93 GB en 1 200 fotogramas.
+- **Prueba:** `bridge_smoke.mjs`, escena `?reach=1` (dibujos que llegan cada vez más lejos en un array de 96 KB): 97
+  KB de almacenamiento en el último fotograma; sin el parche, 181 KB (12 + 24 + 48 + 96).
+- **Descartado: guardar los arrays entre fotogramas.** Con contadores en 7 escenarios (4 200 fotogramas): solo el
+  1,5 % de los bytes se podría reutilizar, y aparecieron arrays que el juego cambia sin vaciar su caché (1 980 subidas,
+  108 KB en el jardín): con esa caché se verían datos viejos.
+- **Descartado: no repetir uniformes iguales.** Solo el 13 % de los uniformes (unos 1,8 KB cada uno) coincide con alguno
+  de los 8 anteriores: ~100 KB por fotograma.
+
 **Arranque lento en el teléfono:** más de un minuto hasta la pantalla de archivos, con pausas de 6 a 24 s.
 - El informe mide ahora el tiempo de las lecturas del disco (`disc reads N (bytes, X ms)`) y, en cada pausa, la
   lectura en curso. En el teléfono, las 1166 lecturas del arranque y el primer nivel (30 MB) sumaban 85 s, unos 73 ms

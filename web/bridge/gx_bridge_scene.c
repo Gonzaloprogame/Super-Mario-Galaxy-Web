@@ -72,6 +72,7 @@ int smg_bridge_scene_frame_done(void);
 /* The host asks for a renderer failure (the test of its report): 0xC8, neither a GX command nor a Nebula marker. */
 int smg_bridge_fault_requested(void);
 int smg_bridge_arrays_requested(void);
+int smg_bridge_reach_requested(void);
 int smg_bridge_clear_quad_requested(void);
 int smg_bridge_untexgen_requested(void);
 int smg_bridge_zero_strip_requested(void);
@@ -320,6 +321,26 @@ static void draw(void) {
             position_index16(1);
             colour_index8(1);
             position_index16(kBigPositions - 1);
+            colour_index8(1);
+            GXEnd();
+        }
+    }
+
+    /* ?reach=1: as a model's shapes do, draws that reach further and further into one big array, the vertex cache
+       invalidated between them: 1/8 of it, then 2/8, up to the whole 96 KB. Aurora used to upload the array again,
+       larger, as the reach grew (12 + 24 + 48 + 96 KB a frame); from the second frame it takes the previous frame's
+       reach at once (Aurora patch 0029): 96 KB. */
+    if (smg_bridge_reach_requested()) {
+        GXSetVtxDesc(GX_VA_POS, GX_INDEX16);
+        GXSetArray(GX_VA_POS, sBigPositions, 3 * sizeof(u32));
+        for (int part = 1; part <= 8; ++part) {
+            GXInvalidateVtxCache();
+            GXBegin(GX_TRIANGLES, GX_VTXFMT0, 3);
+            position_index16(0);
+            colour_index8(1);
+            position_index16(1);
+            colour_index8(1);
+            position_index16((u16)(part * kBigPositions / 8 - 1));
             colour_index8(1);
             GXEnd();
         }

@@ -1,0 +1,60 @@
+diff -ru a/lib/gx/command_processor.cpp b/lib/gx/command_processor.cpp
+--- a/lib/gx/command_processor.cpp
++++ b/lib/gx/command_processor.cpp
+@@ -21,6 +21,8 @@
+ #include <string>
+ #include <vector>
+ 
++#include <absl/container/flat_hash_map.h>
++
+ namespace aurora::gx {
+ // AURORA_DEBUG_LOG_FRAME (gx.cpp)
+ extern bool g_debugFrameLog;
+@@ -418,6 +420,19 @@
+ static std::vector<GuestArrayUpload> sGuestArrayUploads;
+ static uint64_t sGuestArrayUploadsFrame = UINT64_MAX;
+ 
++// How far each array's uploads reached in the previous frame. A frame starts with no uploads, and its first draw
++// reaches only part of an array: the next draws that reach further uploaded it again, larger, several times a frame
++// (in the castle garden ~1.4 MB a frame of the ~1.5 MB of array uploads, with no write by the game in between). The
++// first upload of a frame now takes the previous frame's reach at once. The bytes are still the guest's, copied fresh
++// in each frame: only the size comes from before. Forgotten for an array not uploaded for a while.
++struct GuestArrayReach {
++  u32 previous; // the reach of the last frame it was uploaded in
++  u32 current;  // the reach so far in `frame`
++  uint64_t frame;
++};
++static absl::flat_hash_map<const u8*, GuestArrayReach> sGuestArrayReach;
++static uint64_t sGuestArrayReachSweep = 0;
++
+ // An array's upload covers the reach of the draws so far (bound_guest_arrays). A model's shapes reach further and
+ // further into the arrays they share, and a new upload for each would add up to the square of the array: a growing
+ // upload takes at least twice the previous one (within what guest memory holds), and any upload as large serves.
+@@ -426,6 +441,16 @@
+   if (frame != sGuestArrayUploadsFrame) {
+     sGuestArrayUploads.clear();
+     sGuestArrayUploadsFrame = frame;
++    if (frame - sGuestArrayReachSweep >= 600) {
++      sGuestArrayReachSweep = frame;
++      absl::erase_if(sGuestArrayReach, [frame](const auto& entry) { return frame - entry.second.frame > 600; });
++    }
++  }
++  auto& reach = sGuestArrayReach[static_cast<const u8*>(data)];
++  if (reach.frame != frame) {
++    reach.previous = reach.current;
++    reach.current = 0;
++    reach.frame = frame;
+   }
+   u32 previous = 0;
+   for (auto it = sGuestArrayUploads.begin(); it != sGuestArrayUploads.end(); ++it) {
+@@ -440,7 +465,10 @@
+   }
+   if (previous != 0) {
+     size = std::min(std::max(size, previous * 2), std::max(size, available));
++  } else if (reach.previous > size) {
++    size = std::min(reach.previous, std::max(size, available));
+   }
++  reach.current = std::max(reach.current, size);
+   const auto range = gfx::push_storage(static_cast<const uint8_t*>(data), size);
+   if (range.size != 0) {
+     sGuestArrayUploads.push_back({static_cast<const u8*>(data), size, range});

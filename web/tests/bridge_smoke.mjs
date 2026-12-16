@@ -138,6 +138,19 @@ if (process.env.SMG_SCREENSHOT && shown && shown.frames > 0) {
         `arrays grandes dibujados 200 veces por fotograma: sin llenar el buffer ni abortar (${full.join('; ') || 'ok'})`);
   await many.close();
 }
+// Draws that reach further and further into one 96 KB array within a frame (?reach=1), as a model's shapes do: Aurora
+// uploaded it again, larger, at each step (12 + 24 + 48 + 96 = 180 KB a frame); with the previous frame's reach it
+// uploads it once (Aurora patch 0029). The last frame's storage bytes: the array once, plus the scene's small ones.
+{
+  const reach = await browser.newPage();
+  await reach.goto(`http://127.0.0.1:${port}/gx_bridge.html?reach=1`);
+  const r = await reach.waitForFunction(() => globalThis.bridge && (globalThis.bridge.result || globalThis.bridge.exit !== null),
+    null, { timeout: 180000 }).then(() => reach.evaluate(() => globalThis.bridge.result), () => null);
+  const kb = r && typeof r.lastStorage === 'number' ? Math.round(r.lastStorage / 1024) : null;
+  check(r && r.frames >= 2 && kb !== null && kb >= 96 && kb < 140,
+        `un array alcanzado cada vez más lejos se sube una vez por fotograma: ${kb} KB de almacenamiento en el último (el array, 96 KB)`);
+  await reach.close();
+}
 // The game's EFB clear quad (?clearquad=1, web/bridge/gx_bridge_scene.c): after Nebula's marker, the quad's viewport
 // holds the largest depth again and what is drawn after it with LEQUAL shows; around the viewport the depth stays
 // (Aurora patch 0016)

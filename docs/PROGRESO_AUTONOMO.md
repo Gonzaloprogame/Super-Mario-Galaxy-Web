@@ -972,3 +972,13 @@ cambia lo que más pesa y se vuelve a medir.
     Safari no tiene JSPI.
   - Quitar Asyncify de Aurora: el hilo de render cede al navegador con `emscripten_sleep` desde dentro del
     procesado (esperas a la GPU), así que esas funciones tienen que estar instrumentadas.
+- **Hecho: cada array del juego, subido una vez por fotograma** (parche de Aurora 0029; detalle en `docs/MOTOR_WEB.md`).
+  Contadores temporales en Aurora mostraron que ~1,4 de los ~1,45 MB de arrays por fotograma del jardín eran el mismo
+  array subido otra vez, más grande, a medida que los dibujos llegaban más lejos; ahora la primera subida toma el
+  alcance del fotograma anterior.
+  - Medido con contadores: −46 % de bytes de arrays (1,45 → 0,78 MB por fotograma) y −57 % de subidas.
+  - Por tiempo de CPU no se distingue: dos parejas alternas, render 17,9 → 16,9 y 16,8 → 19,3 ms, con el hilo del
+    juego (que el parche no toca) moviéndose igual o más (−7 % y +34 %). La imagen, la misma; `browser_smoke` 79/79.
+  - Prueba: `bridge_smoke.mjs`, escena `?reach=1`: 97 KB por fotograma con el parche, 181 KB sin él (falla).
+- **Descartados con medida:** guardar arrays entre fotogramas (1,5 % reutilizable y 108 KB que el juego cambia sin
+  avisar: datos viejos); no repetir uniformes iguales (13 % de coincidencias).

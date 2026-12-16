@@ -150,6 +150,15 @@ int smg_bridge_arrays_requested(void) {
     return requested;
 }
 
+/* The test of guest arrays reached further and further within a frame (bridge_smoke.mjs, ?reach=1) */
+int smg_bridge_reach_requested(void) {
+    static int requested = -1;
+    if (requested < 0) {
+        requested = MAIN_THREAD_EM_ASM_INT({ return new URLSearchParams(location.search).get('reach') === '1' ? 1 : 0; });
+    }
+    return requested;
+}
+
 /* The test of the game's EFB clear quad (bridge_smoke.mjs, ?clearquad=1, web/bridge/gx_bridge_scene.c) */
 int smg_bridge_clear_quad_requested(void) {
     static int requested = -1;
@@ -215,8 +224,9 @@ int smg_bridge_scene_frame_done(void) {
         at = append_points(at, "xfb", kXfbNames, xfb, kXfbPointCount);
         at = append_points(at, "efb", kEfbNames, efb, kEfbPointCount);
         at = append_points(at, "game", kGamePeekNames, game, kGamePeekCount);
-        at += snprintf(sReport + at, sizeof(sReport) - at, ",\"presented\":%u,\"viXfb\":%u,\"doneEarly\":%u",
-                       smg_bridge_presented(), smg_bridge_vi_xfb(), smg_bridge_done_before_submit());
+        at += snprintf(sReport + at, sizeof(sReport) - at, ",\"presented\":%u,\"viXfb\":%u,\"doneEarly\":%u,\"lastStorage\":%u",
+                       smg_bridge_presented(), smg_bridge_vi_xfb(), smg_bridge_done_before_submit(),
+                       smg_bridge_last_storage());
         snprintf(sReport + at, sizeof(sReport) - at, "}");
         printf("[bridge] %s\n", sReport);
         char status[320];

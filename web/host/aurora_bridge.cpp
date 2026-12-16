@@ -84,6 +84,7 @@ std::atomic<uint32_t> g_doneBeforeSubmit{0}; // draw-dones answered before their
 
 // The largest frame each of Aurora's frame buffers has held (its fixed sizes: lib/gfx/resources.hpp), for the report
 std::atomic<uint32_t> g_peakStorage{0}, g_peakUniform{0}, g_peakVerts{0}, g_peakIndices{0}, g_peakTextures{0};
+std::atomic<uint32_t> g_lastStorage{0}; // the last frame's storage bytes (bridge_smoke.mjs, ?reach=1)
 std::atomic<uint32_t> g_lastDraws{0}, g_peakDraws{0}, g_pipelinesCreated{0}, g_pipelinesQueued{0};
 
 void raise_peak(std::atomic<uint32_t>& peak, uint32_t value) {
@@ -630,6 +631,7 @@ void* render_main(void*) {
       frameOpen = false;
       if (const AuroraStats* stats = aurora_get_stats()) {
         raise_peak(g_peakStorage, stats->lastStorageSize);
+        g_lastStorage.store(stats->lastStorageSize, std::memory_order_relaxed);
         raise_peak(g_peakUniform, stats->lastUniformSize);
         raise_peak(g_peakVerts, stats->lastVertSize);
         raise_peak(g_peakIndices, stats->lastIndexSize);
@@ -878,6 +880,8 @@ extern "C" uint32_t smg_bridge_vi_xfb(void) { return g_viXfb.load(std::memory_or
 
 extern "C" uint32_t smg_bridge_frames(void) { return g_frames.load(std::memory_order_acquire); }
 extern "C" uint32_t smg_bridge_done_before_submit(void) { return g_doneBeforeSubmit.load(std::memory_order_relaxed); }
+
+extern "C" uint32_t smg_bridge_last_storage(void) { return g_lastStorage.load(std::memory_order_relaxed); }
 
 extern "C" int smg_bridge_set_peeks(const uint16_t (*points)[2], uint32_t count) {
   if (count > MaxPeeks) {

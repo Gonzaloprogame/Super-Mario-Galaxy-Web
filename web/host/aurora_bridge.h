@@ -77,6 +77,8 @@ int smg_bridge_game_peeks(uint32_t* captured);
 uint32_t smg_bridge_frames(void);
 /* Tests: the frames whose draw-done was answered before Aurora submitted them (all, since block 26) */
 uint32_t smg_bridge_done_before_submit(void);
+/* The bytes of Aurora's storage buffer (guest arrays and the like) that the last frame drawn used */
+uint32_t smg_bridge_last_storage(void);
 int smg_bridge_set_peeks(const uint16_t (*points)[2], uint32_t count);
 int smg_bridge_get_peeks(uint32_t* argb, uint32_t count);
 
