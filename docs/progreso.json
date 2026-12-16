@@ -1,6 +1,6 @@
 {
   "version": "1.0.0-rc.3",
-  "actualizado": "2026-12-11",
+  "actualizado": "2026-12-16",
   "nota": "Los porcentajes de cada hito son estimaciones; el estado de cada uno sale de lo comprobado (docs/HOJA_DE_RUTA.md).",
   "ahora": {
     "etiqueta": "Comprobado",
@@ -30,7 +30,7 @@
     },
     {
       "texto": "Rendimiento en el móvil",
-      "detalle": "Medido en Android con lo publicado: 22–33 fps en el jardín del castillo, media ~28; objetivo 30 o más",
+      "detalle": "Android, versión del 16 de diciembre (parches 0028–0030): unos 30 fps en el jardín del castillo (antes 22–33, media ~28); objetivo 30 o más, falta medirlo en más niveles",
       "estado": "pendiente"
     },
     {
