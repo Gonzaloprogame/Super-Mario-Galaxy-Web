@@ -265,6 +265,13 @@ int main(void) {
     }
     smg_bridge_set_peeks(kEfbPoints, kEfbPointCount);
     smg_bridge_set_xfb_probe(smg_bridge_scene_xfb(), 640, 480);
+    /* ?capture=2 (bridge_smoke.mjs): the scene's GX stream, two whole frames from the next, posted to the page as the
+       tour's gxcapture= does (web/host/aurora_bridge.cpp; tools/perf/gx_bench.mjs replays it) */
+    const int captureFrames =
+        MAIN_THREAD_EM_ASM_INT({ return Number(new URLSearchParams(location.search).get('capture')) || 0; });
+    if (captureFrames > 0) {
+        smg_bridge_gx_capture((uint32_t)captureFrames);
+    }
     pthread_t retrace;
     if (pthread_create(&retrace, NULL, retrace_main, NULL) != 0) {
         fprintf(stderr, "[bridge] the retrace clock cannot start\n");

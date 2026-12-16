@@ -11,6 +11,8 @@
 //        [--hang 180] [--port 18790] [--site build/site] [--mode graphics|diagnostic] [--debug-port N]
 // --debug-port: Chromium's remote debugging port, for a profiler during a hang (scratchpad tools, not here).
 // --play-from-scene <Stage>: with --play, the presses start only when the game enters that scene.
+// --gx-capture <file>: the GX stream that the run setting "gxcapture=AFTER:COUNT" captured (COUNT frames from scene
+// frame AFTER of the first stop) is written to that file, for tools/perf/gx_bench.mjs (game data: keep it local).
 // --shots-every <seconds>: besides the stop's screenshot, one every that many seconds (to see where a long stop is).
 // --play <seed>: plays badly during each stop (the keyboard: the stick in changing directions, A, B, shake, Z, C), to
 // run the stages' gameplay code (moving, colliding, enemies) and not only their loading. The same seed, the same
@@ -19,8 +21,9 @@
 // The stages file: one "Stage" or "Stage:scenario" per line (the names of the folders under /StageData of the disc),
 // with test events after it if wanted ("Stage:1/actors@300/star@900": star, grandstar, defeat:<model>, actors, kill,
 // movieN, shake, mario, luigi, tp:x;y;z, wait, each at a scene frame of the stop), and run settings on lines of their
-// own ("grandstars=N", "flag=Name", "player=luigi"): web/host/headless_host.c, tour_parse. The report says, per stop,
-// the events the game performed, the scenes it went through and the movie frames it decoded.
+// own ("grandstars=N", "flag=Name", "player=luigi", "gxcapture=AFTER:COUNT"): web/host/headless_host.c, tour_parse.
+// The report says, per stop, the events the game performed, the scenes it went through and the movie frames it
+// decoded.
 // Needs tools/build_web.sh first, and Playwright's Chromium (preinstalled here).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -271,6 +274,29 @@ try {
   }
   playing = false;
   console.log(`${end}: ${join(args.out, 'tour.md')}`);
+  // --gx-capture <file>: the GX stream the gxcapture= setting captured (web/host/aurora_bridge.cpp), for
+  // tools/perf/gx_bench.mjs (game data: keep it local)
+  if (args['gx-capture']) {
+    const size = await page.evaluate(() => (globalThis.smgGxCapture ? globalThis.smgGxCapture.bytes.length : 0))
+      .catch(() => 0);
+    if (size > 0) {
+      const parts = [];
+      for (let at = 0; at < size; at += 4 << 20) {
+        const chunk = await page.evaluate(([from, to]) => {
+          const bytes = globalThis.smgGxCapture.bytes.subarray(from, to);
+          let text = '';
+          for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+          return btoa(text);
+        }, [at, Math.min(size, at + (4 << 20))]);
+        parts.push(Buffer.from(chunk, 'base64'));
+      }
+      writeFileSync(args['gx-capture'], Buffer.concat(parts));
+      const frames = await page.evaluate(() => globalThis.smgGxCapture.frames);
+      console.log(`captura GX: ${frames} fotogramas, ${size} bytes en ${args['gx-capture']}`);
+    } else {
+      console.log('sin captura GX (¿falta el ajuste gxcapture=AFTER:COUNT en la lista de paradas?)');
+    }
+  }
   // --save-nand <file>: the page's save as the run left it, to start another run from it (game data: keep it local)
   if (args['save-nand'] && !crashed) {
     const nand = await page.evaluate(async () => { const d = await nandStore.get('RMGE01'); return d ? Array.from(d) : null; })

@@ -42,6 +42,9 @@ void smg_bridge_phase_times(char* out, size_t size);
 /* The end of the process with Aurora: smg_bridge_stop, then the exit with `code` that the page hears (onExit). */
 void smg_bridge_exit(int code);
 
+/* A capture of the GX stream for a measure of the renderer alone: from the next frame, `frames` whole frames, posted to
+   the page as {type: 'gxcapture', frames, bytes} (tools/perf/gx_bench.mjs). */
+void smg_bridge_gx_capture(uint32_t frames);
 /* From the game's simulation thread, in stream order (the host's gx_submit and gx_pe_marker). They do not allocate:
    the game owns operator new on that thread (web/platform/operator_new_wasm.cpp). */
 void smg_bridge_submit(const uint8_t* bytes, size_t size);

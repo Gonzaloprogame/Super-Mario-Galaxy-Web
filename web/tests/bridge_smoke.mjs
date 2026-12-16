@@ -151,6 +151,47 @@ if (process.env.SMG_SCREENSHOT && shown && shown.frames > 0) {
         `un array alcanzado cada vez más lejos se sube una vez por fotograma: ${kb} KB de almacenamiento en el último (el array, 96 KB)`);
   await reach.close();
 }
+// A capture of the GX stream (?capture=2, the tour's gxcapture=, web/host/aurora_bridge.cpp): two whole frames of
+// the scene, posted to the page; then replayed three times over by gx_replay (?bench=, tools/perf/gx_bench.mjs), which
+// draws them all. The first try never started: the failure trace, full at 4 MB, returned before the frame's end.
+{
+  const cap = await browser.newPage();
+  await cap.goto(`http://127.0.0.1:${port}/gx_bridge.html?capture=2`);
+  const got = await cap.waitForFunction(() => globalThis.smgGxCapture, null, { timeout: 120000 })
+    .then(() => cap.evaluate(() => ({ frames: globalThis.smgGxCapture.frames, bytes: Array.from(globalThis.smgGxCapture.bytes) })),
+          () => null);
+  await cap.close();
+  let finishes = 0, spans = 0, wellFormed = got !== null, lastIsFinish = false;
+  for (let at = 0; got && at < got.bytes.length;) {
+    const b = got.bytes;
+    if (b[at] === 0x53 && at + 5 <= b.length) {
+      at += 5 + ((b[at + 1] << 24) >>> 0) + (b[at + 2] << 16) + (b[at + 3] << 8) + b[at + 4];
+      spans++;
+      lastIsFinish = false;
+    } else if (b[at] === 0x4d && at + 4 <= b.length) {
+      lastIsFinish = b[at + 1] !== 0;
+      finishes += lastIsFinish ? 1 : 0;
+      at += 4;
+    } else {
+      wellFormed = false;
+      break;
+    }
+  }
+  check(got && got.frames === 2 && wellFormed && finishes === 2 && lastIsFinish && spans > 0,
+        `la captura del flujo GX: ${got ? `${got.frames} fotogramas, ${got.bytes.length} bytes, ${spans} trozos, ${finishes} fines de fotograma` : 'no llegó'}`);
+  if (got) {
+    const bench = await browser.newPage();
+    const body = Buffer.from(got.bytes);
+    await bench.route('**/capture.bin', (route) => route.fulfill({ body, contentType: 'application/octet-stream' }));
+    await bench.goto(`http://127.0.0.1:${port}/gx_replay.html?bench=capture.bin&loops=3`);
+    const replay = await bench.waitForFunction(() => globalThis.replay.frames !== null || globalThis.replay.fatal || globalThis.replay.error,
+      null, { timeout: 120000 }).then(() => bench.evaluate(() => globalThis.replay), () => null);
+    check(replay && !replay.fatal && !replay.error && replay.expected === 6 && replay.frames === 6 &&
+          (replay.loops || []).length === 3,
+          `y su reproducción en bucle: ${replay ? `${replay.frames} de ${replay.expected} fotogramas en ${(replay.loops || []).length} pasadas${replay.fatal || replay.error ? `, ${replay.fatal || replay.error}` : ''}` : 'no terminó'}`);
+    await bench.close();
+  }
+}
 // The game's EFB clear quad (?clearquad=1, web/bridge/gx_bridge_scene.c): after Nebula's marker, the quad's viewport
 // holds the largest depth again and what is drawn after it with LEQUAL shows; around the viewport the depth stays
 // (Aurora patch 0016)

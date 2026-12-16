@@ -55,8 +55,9 @@ del usuario, NAND, capturas y registros, que no se suben nunca). **Una sesión n
   página en seis idiomas, con más movimiento y con aviso de errores en tiempo real; `docs/HERRAMIENTAS_WII.md`.
   Pruebas: `browser_smoke` 79/79, `bridge_smoke`, `i18n_check`, `audio_worklet_check` y `run_os_tests.sh`, todas.
   Bloque 28: los tirones del sonido (el AI espera al bloque tarde; colchón adaptable en la página) y de la imagen.
-  Bloque 29: optimización medida por hilo (`tools/perf/thread_cpu.mjs`); parche de Aurora 0028 (estado de dibujo
-  una vez por pase); SIMD probado y descartado.
+  Bloque 29: optimización medida por hilo (`tools/perf/thread_cpu.mjs`); parches de Aurora 0028 (estado de dibujo
+  una vez por pase) y 0029 (cada array, una subida por fotograma); SIMD probado y descartado; el renderizador solo,
+  con una captura del flujo GX reproducida en bucle (`tools/perf/gx_bench.mjs`).
 - **Siguiente:**
   1. La partida real del usuario (`docs/PRUEBA_DE_PARTIDA.md`). Al acabar los créditos el juego debe mostrar avisos
      (piden A), guardar y volver al título; si se queda en negro, el PC no mantuvo los 60 fps en los créditos (bloque
@@ -982,3 +983,21 @@ cambia lo que más pesa y se vuelve a medir.
   - Prueba: `bridge_smoke.mjs`, escena `?reach=1`: 97 KB por fotograma con el parche, 181 KB sin él (falla).
 - **Descartados con medida:** guardar arrays entre fotogramas (1,5 % reutilizable y 108 KB que el juego cambia sin
   avisar: datos viejos); no repetir uniformes iguales (13 % de coincidencias).
+- **Herramienta: el renderizador solo** (`tools/perf/gx_bench.mjs`; uso en `tools/perf/LEEME.md`).
+  - Una gira con el ajuste `gxcapture=900:120` graba 120 fotogramas enteros del flujo GX del jardín
+    (`galaxy_tour.mjs --gx-capture`). Son 186 MB, 1,55 MB por fotograma; es un dato del juego y se queda en `$S`.
+  - `bridge/gx_replay` los reproduce en bucle, sin el juego y con su memoria en ceros.
+  - Al montarla salieron tres fallos, arreglados:
+    - La captura no empezaba nunca: con la traza de fallos ya llena (4 MB), la función volvía antes de mirar el fin
+      del fotograma.
+    - El reproductor tenía MEM2 de 64 MB, y el juego 256: las texturas y copias por encima salían «not guest memory»
+      y no se hacían.
+    - La página del reproductor rehacía todo su registro en cada línea: coste cuadrático, de 200 a 1500 ms por
+      fotograma en cuatro pasadas.
+  - Pruebas: `bridge_smoke.mjs` captura dos fotogramas de la escena y los reproduce tres veces (62/62).
+  - Resultado: las pasadas son estables (44–49 ms por fotograma, los marca la GPU por software). Pero la CPU del hilo
+    de render varía igual que en el juego: 10,4, 11,8, 12,9 y 13,2 ms en cuatro tandas, y 14,6, 12,9 y 14,1 fijando el
+    hilo en un núcleo propio (descartado). El ruido es de la máquina compartida, no del juego.
+  - Lo que sí da sin ruido: las llamadas a WebGPU por fotograma (`--calls 1`). En el jardín son 2260: 1170
+    `setBindGroup`, 745 `drawIndexed`, 159 `setPipeline`, 41 copias de búfer y 11 `createBindGroup`. Esos 1170
+    `setBindGroup` (760 de ellos, los datos inmediatos de cada dibujo) son el 3,6 % del hilo de render en el perfil.

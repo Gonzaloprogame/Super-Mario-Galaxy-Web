@@ -548,6 +548,10 @@ static char sTourFlags[SMG_TOUR_FLAGS][48];
 static size_t sTourFlagCount, sTourFlagNext;
 static int32_t sTourGrandStars, sTourPlayer = -1;
 static int sTourGrandStarsSet, sTourPlayerSet;
+/* gxcapture=AFTER:COUNT: COUNT frames of the GX stream captured AFTER scene frames into the first stop
+   (smg_bridge_gx_capture; tools/perf/gx_bench.mjs) */
+static uint64_t sTourCaptureAfter;
+static uint32_t sTourCaptureFrames;
 
 /* One event, "kind@frame"; 0 when it is not one */
 static int tour_event_parse(const char* text, TourEvent* event) {
@@ -599,6 +603,9 @@ static int tour_setting_parse(const char* text) {
         snprintf(sTourFlags[sTourFlagCount++], sizeof(sTourFlags[0]), "%s", text + 5);
     } else if (strcmp(text, "player=mario") == 0 || strcmp(text, "player=luigi") == 0) {
         sTourPlayer = text[7] == 'l' ? 1 : 0;
+    } else if (strncmp(text, "gxcapture=", 10) == 0 && strchr(text, ':') != NULL) {
+        sTourCaptureAfter = (uint64_t)atoi(text + 10);
+        sTourCaptureFrames = (uint32_t)atoi(strchr(text, ':') + 1);
     } else {
         return 0;
     }
@@ -711,6 +718,14 @@ static int svc_test_scene_frame(void* user, NebulaTestAction* action) {
         sTourStartMicros = now_micros();
     }
     sTourSince++;
+#if defined(SMG_HOST_AURORA)
+    if (sTourCaptureFrames > 0 && sTourNext == 1 && sTourSince == sTourCaptureAfter) {
+        host_log("[host] tour: GX capture of %u frames from scene frame %" PRIu64 " of stop 1\n", sTourCaptureFrames,
+                 sTourSince);
+        smg_bridge_gx_capture(sTourCaptureFrames);
+        sTourCaptureFrames = 0;
+    }
+#endif
     /* The current stop's events, counted from its stage change */
     if (sTourNext > 0) {
         const size_t index = sTourNext - 1;

@@ -217,22 +217,72 @@ constexpr size_t TraceDumpLimit = 256u << 10;
 std::vector<uint8_t> g_trace;
 bool g_traceTruncated = false;
 
+// A capture (smg_bridge_gx_capture, the tour's gxcapture setting): from the next frame's start, the trace holds that
+// many whole frames, up to CaptureLimit bytes, then goes to the page ({type: 'gxcapture'}) and recording stops. A
+// measure of the renderer alone (tools/perf/gx_bench.mjs replays it in a loop). Game data: it stays local.
+constexpr size_t CaptureLimit = 192u << 20;
+std::atomic<uint32_t> g_captureArmed{0}; // frames asked for, not yet started (the game's thread writes it)
+uint32_t g_captureLeft = 0;              // frames still to record (render thread)
+uint32_t g_captureFrames = 0;            // whole frames recorded
+size_t g_captureEnd = 0;                 // the trace's size at the last whole frame
+bool g_traceStopped = false;             // a capture was posted: nothing more is recorded
+
+void post_capture() {
+  g_traceStopped = true;
+  std::fprintf(stderr, "[bridge] GX capture: %u frames, %zu bytes\n", g_captureFrames, g_captureEnd);
+  EM_ASM(
+      {
+        if (!globalThis.smgPresentChannel) {
+          globalThis.smgPresentChannel = new BroadcastChannel('smg-present');
+        }
+        const bytes = new Uint8Array(wasmMemory.buffer, $0, $1).slice();
+        globalThis.smgPresentChannel.postMessage({type : 'gxcapture', frames : $2, bytes : bytes.buffer});
+      },
+      g_trace.data(), g_captureEnd, g_captureFrames);
+  g_trace.clear();
+  g_trace.shrink_to_fit();
+}
+
 void trace_record(char type, const uint8_t* bytes, uint32_t size, uint8_t finish, uint16_t token) {
-  const size_t need = type == 'S' ? 5 + size : 4;
-  if (g_trace.size() + need > TraceLimit) {
-    g_traceTruncated = true;
+  if (g_traceStopped) {
     return;
   }
-  g_trace.push_back(static_cast<uint8_t>(type));
-  if (type == 'S') {
-    for (int shift = 24; shift >= 0; shift -= 8) {
-      g_trace.push_back(static_cast<uint8_t>(size >> shift));
-    }
-    g_trace.insert(g_trace.end(), bytes, bytes + size);
+  const size_t need = type == 'S' ? 5 + size : 4;
+  if (g_captureLeft > 0 && g_trace.size() + need > CaptureLimit) {
+    post_capture(); // the whole frames that fit
+    return;
+  }
+  if (g_captureLeft == 0 && g_trace.size() + need > TraceLimit) {
+    g_traceTruncated = true; // the failure trace is full; a capture asked for still starts at the frame's end
   } else {
-    g_trace.push_back(finish);
-    g_trace.push_back(static_cast<uint8_t>(token >> 8));
-    g_trace.push_back(static_cast<uint8_t>(token));
+    g_trace.push_back(static_cast<uint8_t>(type));
+    if (type == 'S') {
+      for (int shift = 24; shift >= 0; shift -= 8) {
+        g_trace.push_back(static_cast<uint8_t>(size >> shift));
+      }
+      g_trace.insert(g_trace.end(), bytes, bytes + size);
+    } else {
+      g_trace.push_back(finish);
+      g_trace.push_back(static_cast<uint8_t>(token >> 8));
+      g_trace.push_back(static_cast<uint8_t>(token));
+    }
+  }
+  if (type != 'M' || finish == 0) {
+    return;
+  }
+  if (g_captureLeft > 0) {
+    g_captureFrames++;
+    g_captureEnd = g_trace.size();
+    if (--g_captureLeft == 0) {
+      post_capture();
+    }
+  } else if (const uint32_t frames = g_captureArmed.exchange(0, std::memory_order_acq_rel)) {
+    // The next frame starts here: the trace so far (the failure trace) is dropped
+    g_trace.clear();
+    g_traceTruncated = false;
+    g_captureLeft = frames;
+    g_captureFrames = 0;
+    g_captureEnd = 0;
   }
 }
 
@@ -791,6 +841,10 @@ extern "C" void smg_bridge_coherent(uint32_t physical, uint32_t size) {
   item.coherent = 1;
   item.physical = physical;
   push(item);
+}
+
+extern "C" void smg_bridge_gx_capture(uint32_t frames) {
+  g_captureArmed.store(frames, std::memory_order_release);
 }
 
 extern "C" void smg_bridge_submit(const uint8_t* bytes, size_t size) {
