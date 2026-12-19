@@ -556,26 +556,44 @@ await withServer('isolated', async (url) => {
       aspect: '16:9',
       after: async (page) => {
         const css = await page.evaluate(() => getComputedStyle(document.getElementById('screen')).aspectRatio);
+        // Full screen: the picture as wide as the screen allows at 16:9, not its 640 pixels (the user's report)
+        await page.evaluate(() => { document.getElementById('screen-card').hidden = false; });
+        await page.click('#fullscreen');
+        await page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 5000 }).catch(() => {});
+        const full = await page.evaluate(() => {
+          const r = document.getElementById('screen').getBoundingClientRect();
+          return { on: !!document.fullscreenElement, w: Math.round(r.width), h: Math.round(r.height),
+                   vw: innerWidth, vh: innerHeight };
+        });
+        await page.evaluate(() => document.exitFullscreen().catch(() => {}));
         await page.reload();
-        return { css, kept: await page.evaluate(() => document.getElementById('aspect').value) };
+        return { css, full, kept: await page.evaluate(() => document.getElementById('aspect').value) };
       },
     });
     check(/\[host\] television: 16:9 \(widescreen\)/.test(wide.log) && /16 \/ 9/.test(wide.after.css) && wide.after.kept === '16:9',
           `pantalla 16:9: llega al host, la imagen va a 16:9 y se recuerda (${JSON.stringify(wide.after)})`);
+    const f = wide.after.full;
+    check(f.on && Math.abs(f.w - Math.min(f.vw, f.vh * 16 / 9)) <= 2 && Math.abs(f.w / f.h - 16 / 9) < 0.02,
+          `pantalla completa a 16:9: la imagen llena la pantalla (${JSON.stringify(f)})`);
   }
 
   // «Gráficos» (web/shell/app.js, GRAPHICS_MODES): the mode reaches Aurora (web/host/aurora_bridge.cpp: the internal
-  // resolution, Aurora patch 0031), Original by default, and the choice is remembered. Ultra stays without multisampling
-  // (with it no frame reached the page).
+  // resolution, Aurora patch 0031), Original by default, and the choice is remembered. No mode above x1: the page shows
+  // the game's 640x456 display copy whatever the internal resolution.
   {
     const plain = await run(url, join(fixtures, 'fixture_emptydol.pak'), 180000, 'graphics');
     check(/\[bridge\] graphics: internal resolution x1\.00, multisampling x1/.test(plain.log), 'gráficos: Original por defecto (resolución ×1)');
-    const ultra = await run(url, join(fixtures, 'fixture_emptydol.pak'), 180000, 'graphics', {}, {
-      graphics: 'ultra',
-      after: async (page) => { await page.reload(); return page.evaluate(() => document.getElementById('graphics').value); },
+    const perf = await run(url, join(fixtures, 'fixture_emptydol.pak'), 180000, 'graphics', {}, {
+      graphics: 'performance',
+      after: async (page) => {
+        await page.reload();
+        return page.evaluate(() => ({ kept: document.getElementById('graphics').value,
+          modes: [...document.getElementById('graphics').options].map((o) => o.value).join(',') }));
+      },
     });
-    check(/\[bridge\] graphics: internal resolution x3\.00, multisampling x1/.test(ultra.log) && ultra.after === 'ultra',
-          `gráficos: Ultra llega a Aurora (×3, sin multimuestreo) y se recuerda (${ultra.after})`);
+    check(/\[bridge\] graphics: internal resolution x0\.75, multisampling x1/.test(perf.log) && perf.after.kept === 'performance' &&
+          perf.after.modes === 'performance,original',
+          `gráficos: Rendimiento llega a Aurora (×0,75) y se recuerda; sin modos por encima de ×1 (${JSON.stringify(perf.after)})`);
   }
 
   // «Preparar todos los shaders» (web/shell/app.js, WARMUP_STOPS): the engine with graphics, whatever the mode chosen,

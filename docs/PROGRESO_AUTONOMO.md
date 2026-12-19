@@ -1048,11 +1048,14 @@ gráficos en ajustes y mejorar la estabilidad». Antes, su registro: la precarga
 fotograma 301 s en Edge/Windows (la barra parada en «14 de 1501»).
 - **«Pantalla» 16:9** (`docs/MOTOR_WEB.md`, «Pantalla y gráficos»): el host responde 16:9 a `SCGetAspectRatio` y el
   juego dibuja para tele ancha; la página estira la imagen. Comprobado con el disco en el jardín.
-- **«Gráficos»**: Rendimiento ×0,75, Original ×1, Alta ×2, Ultra ×3 (parche 0031). MSAA ×4 probado y retirado: 944
-  fotogramas dibujados, 0 en la página.
+- **«Gráficos»**: Rendimiento ×0,75 y Original ×1 (parche 0031). Alta ×2 y Ultra ×3 se publicaron y se retiraron el
+  mismo día: la página ve la copia de 640×456 de la memoria del juego, así que costaban 4 y 9 veces más sin verse mejor
+  (el usuario: 26 fps y «no se ve» mejor). MSAA ×4 probado y retirado: 944 fotogramas dibujados, 0 en la página.
+- **Pantalla completa** (el usuario: «no está a tamaño completo»): la imagen se quedaba en 640 píxeles; ahora llena la
+  pantalla a su forma, y con ratón se ocultan los controles táctiles.
 - **Shaders de fondo** (parche 0032): la lista guardada ya no bloquea el arranque; se compila con
   `createRenderPipelineAsync`, 8 a la vez, mientras se juega. En el contenedor, igual de rápido al entrar en las
   galaxias que la precarga antigua y sin espera inicial. Falta comprobarlo en el PC del usuario.
 - `galaxy_tour.mjs`: `--aspect`, `--graphics`, `--pipelines-in`, `--pipelines-out`.
-- Pruebas: `browser_smoke` 86/86 (nuevas: pantalla 16:9 y gráficos), i18n.
+- Pruebas: `browser_smoke` 87/87 (nuevas: pantalla 16:9, pantalla completa y gráficos), i18n.
 

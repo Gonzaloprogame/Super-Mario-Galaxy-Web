@@ -662,20 +662,20 @@ Comprobado con el disco en el jardín (`galaxy_tour.mjs --aspect 16:9`): el regi
 dibuja, y la imagen enseña más escenario a los lados.
 
 **«Gráficos».** La resolución interna, un múltiplo de la del juego (parche de Aurora 0031,
-`aurora_set_frame_buffer_scale`; `aurora_bridge.cpp`, `smg_bridge_set_graphics`; argumento 10):
+`aurora_set_frame_buffer_scale`; `aurora_bridge.cpp`, `smg_bridge_set_graphics`; argumento 10): **Rendimiento** ×0,75
+(móviles lentos) y **Original** ×1 (por defecto, como la consola).
 
-| Modo | Resolución interna | Para qué |
-|---|---|---|
-| Rendimiento | ×0,75 | móviles lentos |
-| Original (por defecto) | ×1 | como la consola |
-| Alta | ×2 | más nitidez en PC |
-| Ultra | ×3 | aún más; también suaviza los bordes |
+- Hubo también Alta ×2 y Ultra ×3, publicados un día y **retirados**: la imagen que ve la página es la copia de
+  pantalla que el juego deja en su memoria, de 640×456 sea cual sea la resolución interna (comprobado en las capturas
+  de los cuatro modos). Costaban 4 y 9 veces los píxeles sin verse mejor; el usuario lo notó (26 fps en el título y
+  «no se ve» mejor). Para una imagen de más resolución habría que presentar la textura de Aurora directamente, no la
+  copia de la memoria del juego.
+- El multimuestreo (MSAA ×4) tampoco se ofrece: con él el juego dibujó 944 fotogramas y ninguno llegó a la página.
+- Comprobado con el disco en el jardín: todos los modos cargan y dibujan, sin errores del renderizador.
 
-Comprobado con el disco en el jardín (600 fotogramas por modo): los cuatro cargan y dibujan, sin errores del
-renderizador; Ultra, 1012 fotogramas mostrados. En la GPU emulada, ×2 y ×3 van más lentos, como es de esperar.
-
-El multimuestreo (MSAA ×4) se probó y **no se ofrece**: con él el juego dibujó 944 fotogramas en el jardín y ninguno
-llegó a la página (el camino de las copias de pantalla a la memoria compartida los pierde). El puente lo deja en 1.
+**Pantalla completa.** La imagen ocupa todo lo que deja la pantalla a su forma (`--screen-ratio`): antes se quedaba
+en sus 640 píxeles. Con ratón se ocultan los controles táctiles; en una pantalla táctil quedan debajo.
+`browser_smoke.mjs` lo mide a 16:9 (1280×720 en una ventana de 1280×720).
 
 ## Controles
 
