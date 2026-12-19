@@ -140,7 +140,7 @@
   .frame, #pad, #screen-info, #pad-help { max-width: 720px; margin-left: auto; margin-right: auto; }
   .frame { position: relative; border-radius: 14px; padding: 6px;
            background: linear-gradient(135deg, rgba(123,140,255,.5), rgba(176,107,255,.5)); }
-  #screen { display: block; width: 100%; aspect-ratio: 4 / 3; background: #000; border-radius: 10px;
+  #screen { display: block; width: 100%; aspect-ratio: var(--screen-aspect, 4 / 3); background: #000; border-radius: 10px;
             image-rendering: auto; touch-action: none; }
   #screen-info { margin: 8px 0 0; font-size: .82rem; }
   /* The frame-rate badge (web/shell/fps.js): over the screen's corner, glass and a colour per tier */
@@ -338,6 +338,18 @@
         <select id="mode">
           <option value="graphics" data-i18n="opt.graphics">Con gráficos y sonido</option>
           <option value="diagnostic" data-i18n="opt.diagnostic">Diagnóstico (sin renderizador)</option>
+        </select></div>
+      <div><label for="aspect" data-i18n="opt.aspect">Pantalla</label>
+        <select id="aspect">
+          <option value="4:3" data-i18n="opt.aspect.43">4:3 (normal)</option>
+          <option value="16:9" data-i18n="opt.aspect.169">16:9 (panorámica)</option>
+        </select></div>
+      <div><label for="graphics" data-i18n="opt.graphics.mode">Gráficos</label>
+        <select id="graphics">
+          <option value="performance" data-i18n="opt.graphics.performance">Rendimiento (resolución ×0,75)</option>
+          <option value="original" data-i18n="opt.graphics.original" selected>Original (como la consola)</option>
+          <option value="high" data-i18n="opt.graphics.high">Alta (resolución ×2)</option>
+          <option value="ultra" data-i18n="opt.graphics.ultra">Ultra (resolución ×3)</option>
         </select></div>
       <div><label for="seconds" data-i18n="opt.seconds">Duración en segundos (0: sin límite)</label>
         <input id="seconds" type="number" min="0" max="3600" value="0"></div>
