@@ -558,8 +558,6 @@ const WARMUP_FRAMES = 300;
 const GRAPHICS_MODES = {
   performance: 'scale=0.75,msaa=1',
   original: 'scale=1,msaa=1',
-  high: 'scale=2,msaa=1',
-  ultra: 'scale=3,msaa=1', // 3x: its own edge smoothing (multisampling shows no frames yet: aurora_bridge.cpp)
 };
 globalThis.smgWarmupStops = WARMUP_STOPS.length;
 
@@ -871,6 +869,7 @@ async function start({ warmup = false } = {}) {
   const wide = $('aspect').value === '16:9';
   const graphics = GRAPHICS_MODES[$('graphics').value] || GRAPHICS_MODES.original;
   document.documentElement.style.setProperty('--screen-aspect', wide ? '16 / 9' : '4 / 3');
+  document.documentElement.style.setProperty('--screen-ratio', wide ? String(16 / 9) : String(4 / 3));
   worker.postMessage({ file, seconds, language: Number($('language').value), label: engine.label, nand, debug, hangtest, wide, graphics,
                        tour, tourFrames, pipelines });
   loading.start(engine.label, !!pipelines, pendingKey);
@@ -886,8 +885,10 @@ if (missing.length) {
   document.body.dataset.state = 'ready';
 }
 $('run').addEventListener('click', () => start());
-// «Gráficos»: the internal resolution (a multiple of the game's 640x456: below for slow phones, above for a sharper
-// picture) and the multisampling (Aurora patch 0031; web/host/aurora_bridge.cpp, smg_bridge_set_graphics). Remembered.
+// «Gráficos»: the internal resolution, a multiple of the game's (Aurora patch 0031; web/host/aurora_bridge.cpp,
+// smg_bridge_set_graphics): below it for slow phones. Remembered. No mode above it: the picture the page shows is the
+// game's display copy in its memory, 640x456 whatever the internal resolution, so ×2 and ×3 cost 4 and 9 times the
+// pixels and looked the same (docs/MOTOR_WEB.md).
 try {
   const kept = localStorage.getItem('smg-graficos');
   if (kept && GRAPHICS_MODES[kept]) $('graphics').value = kept;
