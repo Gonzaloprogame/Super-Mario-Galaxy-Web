@@ -172,7 +172,7 @@
   #screen-card:fullscreen #report { left: 16px; bottom: 16px; }
   #screen-card:fullscreen { background: #000; padding: 0; border: 0; border-radius: 0; display: flex;
                             flex-direction: column; justify-content: center; }
-  #screen-card:fullscreen .frame { padding: 0; background: none; }
+  #screen-card:fullscreen .frame { padding: 0; background: none; max-width: none; width: 100%; border-radius: 0; }
   /* Full screen: the picture as large as the screen allows at its shape (--screen-ratio, 4:3 or 16:9: app.js). With a
      mouse the touch controls are hidden; on a touch screen they stay below the picture, which leaves them room. */
   #screen-card:fullscreen #screen { width: min(100vw, calc(100vh * var(--screen-ratio, 1.3333))); height: auto;

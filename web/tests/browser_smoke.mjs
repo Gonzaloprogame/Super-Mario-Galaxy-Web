@@ -563,7 +563,7 @@ await withServer('isolated', async (url) => {
         const full = await page.evaluate(() => {
           const r = document.getElementById('screen').getBoundingClientRect();
           return { on: !!document.fullscreenElement, w: Math.round(r.width), h: Math.round(r.height),
-                   vw: innerWidth, vh: innerHeight };
+                   x: Math.round(r.left), y: Math.round(r.top), vw: innerWidth, vh: innerHeight };
         });
         await page.evaluate(() => document.exitFullscreen().catch(() => {}));
         await page.reload();
@@ -575,6 +575,11 @@ await withServer('isolated', async (url) => {
     const f = wide.after.full;
     check(f.on && Math.abs(f.w - Math.min(f.vw, f.vh * 16 / 9)) <= 2 && Math.abs(f.w / f.h - 16 / 9) < 0.02,
           `pantalla completa a 16:9: la imagen llena la pantalla (${JSON.stringify(f)})`);
+    // Where: centred and whole on the screen. The picture once filled the width but started at the 720-pixel frame's
+    // left edge, with a black band on the left and its right part cut off (the user's report)
+    check(f.on && Math.abs(f.x - (f.vw - f.w) / 2) <= 2 && Math.abs(f.y - (f.vh - f.h) / 2) <= 2 &&
+          f.x >= 0 && f.y >= 0 && f.x + f.w <= f.vw + 1 && f.y + f.h <= f.vh + 1,
+          `pantalla completa a 16:9: la imagen está centrada y entera, sin salirse (${JSON.stringify(f)})`);
   }
 
   // «Gráficos» (web/shell/app.js, GRAPHICS_MODES): the mode reaches Aurora (web/host/aurora_bridge.cpp: the internal

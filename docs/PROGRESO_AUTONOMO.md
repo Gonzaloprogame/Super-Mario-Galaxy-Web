@@ -1052,10 +1052,13 @@ fotograma 301 s en Edge/Windows (la barra parada en «14 de 1501»).
   mismo día: la página ve la copia de 640×456 de la memoria del juego, así que costaban 4 y 9 veces más sin verse mejor
   (el usuario: 26 fps y «no se ve» mejor). MSAA ×4 probado y retirado: 944 fotogramas dibujados, 0 en la página.
 - **Pantalla completa** (el usuario: «no está a tamaño completo»): la imagen se quedaba en 640 píxeles; ahora llena la
-  pantalla a su forma, y con ratón se ocultan los controles táctiles.
+  pantalla a su forma, y con ratón se ocultan los controles táctiles. Segundo aviso del usuario (captura a 1920×1080):
+  la imagen salía desplazada 600 px a la derecha y cortada, porque el marco (`.frame`) seguía con su `max-width:
+  720px`. La prueba solo medía el ancho; ahora mide también la posición (centrada y entera). Reproducido antes del
+  arreglo (x=280 en 1280×720) y arreglado (x=0).
 - **Shaders de fondo** (parche 0032): la lista guardada ya no bloquea el arranque; se compila con
   `createRenderPipelineAsync`, 8 a la vez, mientras se juega. En el contenedor, igual de rápido al entrar en las
   galaxias que la precarga antigua y sin espera inicial. Falta comprobarlo en el PC del usuario.
 - `galaxy_tour.mjs`: `--aspect`, `--graphics`, `--pipelines-in`, `--pipelines-out`.
-- Pruebas: `browser_smoke` 87/87 (nuevas: pantalla 16:9, pantalla completa y gráficos), i18n.
+- Pruebas: `browser_smoke` 88/88 (nuevas: pantalla 16:9, pantalla completa —tamaño y posición— y gráficos), i18n.
 
