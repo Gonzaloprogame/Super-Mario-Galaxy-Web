@@ -61,6 +61,10 @@ std::atomic<int> g_state{0}; // 0 starting, 1 ready, -1 failed
 // The pipelines the page kept from earlier sessions (Aurora patch 0026), built before the game starts (render_main).
 // Their progress, for the page's loading screen (web/shell/app.js): {phase, done, total, rejected}, phase 0 none,
 // 1 building, 2 done. Written by the render thread, read by the page from the shared memory.
+// The page's «Gráficos» (web/shell/app.js, GRAPHICS_MODES; smg_bridge_set_graphics): the EFB's internal resolution, a
+// multiple of the game's (Aurora patch 0031), and the multisampling. 1 and 1 draw as the console.
+float g_graphicsScale = 1.0f;
+uint32_t g_graphicsMsaa = 1;
 const uint8_t* g_cacheData = nullptr;
 size_t g_cacheSize = 0;
 uint32_t g_preload[4] __attribute__((aligned(16))) = {0, 0, 0, 0};
@@ -605,9 +609,31 @@ PeekChannel* find_channel(uint32_t token) {
   return nullptr;
 }
 
+// The pipelines kept from earlier sessions, compiled by WebGPU in the background (Aurora patch 0032): a few more asked
+// for at each frame's start, while the game runs; once all have finished, the log says how long it took.
+constexpr uint32_t kWarmWindow = 8; // asked for and not finished yet, at most
+void warm_pipelines() {
+  static bool reported = false;
+  static int64_t startMs = 0;
+  if (reported || g_cacheData == nullptr) {
+    return;
+  }
+  if (startMs == 0) {
+    startMs = now_ms();
+  }
+  uint32_t done = 0, failed = 0, total = 0;
+  aurora_pipeline_warm_step(kWarmWindow, &done, &failed, &total);
+  if (done >= total) {
+    reported = true;
+    std::fprintf(stderr, "[bridge] pipelines kept from earlier sessions: %u compiled in the background in %lld ms (%u failed)\n",
+                 done - failed, static_cast<long long>(now_ms() - startMs), failed);
+  }
+}
+
 void* render_main(void*) {
   const AuroraConfig config = {
       .appName = "smg_web",
+      .msaa = g_graphicsMsaa,
       .logCallback = &log_callback,
       .allowCpuAdapter = true,
       .gxProcessingMode = GX_PROCESSING_DRAIN,
@@ -617,6 +643,9 @@ void* render_main(void*) {
   };
   aurora_set_guest_resolver(&resolve_guest);
   aurora_initialize(0, nullptr, &config);
+  aurora_set_frame_buffer_scale(g_graphicsScale);
+  std::fprintf(stderr, "[bridge] graphics: internal resolution x%.2f, multisampling x%u\n", g_graphicsScale,
+               g_graphicsMsaa);
   // Every draw waits for its pipeline. Without a pipeline thread (patch 0004) Aurora builds a few pipelines per frame
   // and drops the draws whose pipeline is not built yet: in the first frames that dropped the clear of the display
   // copy (the EFB kept the previous frame's triangle; at frame 60 it was cleared). The cost is a pause the first time
@@ -654,6 +683,7 @@ void* render_main(void*) {
       return nullptr;
     }
     if (!frameOpen) {
+      warm_pipelines();
       set_phase(PhaseBeginFrame);
       aurora_set_debug_mask(static_cast<uint32_t>(__atomic_load_n(&g_renderDebug, __ATOMIC_RELAXED)));
       post_frame_log();
@@ -760,6 +790,14 @@ void* render_main(void*) {
 }
 
 } // namespace
+
+extern "C" void smg_bridge_set_graphics(float scale, uint32_t msaa) {
+  g_graphicsScale = scale >= 0.5f && scale <= 4.0f ? scale : 1.0f;
+  // Multisampling is not offered: with 4 samples the game drew 944 frames in the garden and none reached the page (the
+  // display copies' path to the page's shared memory loses them), so it is kept at 1 until that path supports it.
+  (void)msaa;
+  g_graphicsMsaa = 1;
+}
 
 extern "C" void smg_bridge_set_pipeline_cache(const uint8_t* data, size_t size) {
   g_cacheData = data;

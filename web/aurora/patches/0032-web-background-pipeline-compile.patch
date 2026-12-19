@@ -1,0 +1,190 @@
+--- a/include/aurora/guest_memory.h
++++ b/include/aurora/guest_memory.h
+@@ -57,6 +57,10 @@
+ void aurora_pipeline_cache_export(const uint8_t** data, size_t* size);
+ uint32_t aurora_pipeline_cache_import(const uint8_t* data, size_t size, uint32_t* rejected);
+ void aurora_pipeline_cache_prebuild(void (*progress)(uint32_t done, uint32_t total, void* user), void* user);
++/* Patch 0032: the imported pipelines are not built before the game any more; this asks WebGPU to compile up to
++   `window` of them at a time, asynchronously, in the order the game first used them. Call it once a frame. It says
++   how many have finished (compiled or failed), how many failed, and how many there are. */
++void aurora_pipeline_warm_step(uint32_t window, uint32_t* done, uint32_t* failed, uint32_t* total);
+ void aurora_get_debug_stats(uint32_t out[AURORA_DEBUG_STAT_COUNT]);
+ /* The frame AURORA_DEBUG_LOG_FRAME recorded, one line per item, once it has ended: its length (0 when there is none);
+    copied to `out` and dropped when `size` holds it. */
+--- a/lib/gfx/clear.cpp
++++ b/lib/gfx/clear.cpp
+@@ -1,4 +1,5 @@
+ #include "clear.hpp"
++#include "pipeline_cache.hpp"
+ 
+ #include "encoding.hpp"
+ #include "../webgpu/gpu.hpp"
+@@ -135,6 +136,10 @@
+       .multisample = wgpu::MultisampleState{.count = layout.sampleCount},
+       .fragment = &fragmentState,
+   };
++  if (g_webWarmAsync) {
++    web_warm_async(pipelineDescriptor);
++    return {};
++  }
+   return g_device.CreateRenderPipeline(&pipelineDescriptor);
+ }
+ 
+--- a/lib/gfx/pipeline_cache.cpp
++++ b/lib/gfx/pipeline_cache.cpp
+@@ -1353,30 +1353,82 @@
+   return accepted;
+ }
+ 
++// ---- Web (patch 0032): the imported pipelines, compiled by WebGPU in the background ----
++// Building every imported pipeline before the game (the first form of patch 0026) made the browser compile them one
++// after another, on the GPU process's own thread: on a Windows PC, 1501 pipelines held the first frame for 301 s. Now
++// the loading screen only queues them, and once a frame the render thread asks WebGPU for a few of them with
++// createRenderPipelineAsync, which the browser can compile off that thread and in parallel. The pipelines it returns
++// are kept, so the browser keeps them in its own cache: when the game asks for one of them, creating it is immediate.
++// A pipeline the game needs before its turn is created as before (Aurora's own path), and its turn is skipped.
++bool g_webWarmAsync = false;
++namespace {
++std::vector<KnownPipeline> g_warmQueue;
++RenderTargetLayout g_warmScene, g_warmOffscreen;
++uint32_t g_warmPerConfig = 1, g_warmTotal = 0, g_warmNext = 0, g_warmSkipped = 0;
++std::atomic<uint32_t> g_warmInFlight{0}, g_warmDone{0}, g_warmFailed{0};
++std::mutex g_warmMutex;
++std::vector<wgpu::RenderPipeline> g_warmKept;
++} // namespace
++
++void web_warm_async(const wgpu::RenderPipelineDescriptor& descriptor) {
++  g_warmInFlight.fetch_add(1, std::memory_order_relaxed);
++  webgpu::g_device.CreateRenderPipelineAsync(
++      &descriptor, wgpu::CallbackMode::AllowSpontaneous,
++      [](wgpu::CreatePipelineAsyncStatus status, wgpu::RenderPipeline pipeline, wgpu::StringView) {
++        if (status == wgpu::CreatePipelineAsyncStatus::Success && pipeline) {
++          std::lock_guard lock{g_warmMutex};
++          g_warmKept.push_back(std::move(pipeline));
++        } else {
++          g_warmFailed.fetch_add(1, std::memory_order_relaxed);
++        }
++        g_warmDone.fetch_add(1, std::memory_order_relaxed);
++        g_warmInFlight.fetch_sub(1, std::memory_order_relaxed);
++      });
++}
++
+ void web_pipeline_cache_prebuild(void (*progress)(uint32_t done, uint32_t total, void* user), void* user) {
+-  const auto scene = scene_render_target_layout();
+-  auto offscreen = scene;
+-  offscreen.colorAttachmentCount = 1;
+-  offscreen.sampleCount = 1;
+-  detail::finalize_render_target_layout(offscreen);
+-  const auto known = known_by_first_use();
+-  const uint32_t perConfig = offscreen.key != scene.key ? 2 : 1;
+-  const uint32_t total = static_cast<uint32_t>(known.size()) * perConfig;
+-  uint32_t done = 0;
+-  progress(done, total, user);
+-  for (const auto& pipeline : known) {
++  g_warmScene = scene_render_target_layout();
++  g_warmOffscreen = g_warmScene;
++  g_warmOffscreen.colorAttachmentCount = 1;
++  g_warmOffscreen.sampleCount = 1;
++  detail::finalize_render_target_layout(g_warmOffscreen);
++  g_warmQueue = known_by_first_use();
++  g_warmPerConfig = g_warmOffscreen.key != g_warmScene.key ? 2 : 1;
++  g_warmTotal = static_cast<uint32_t>(g_warmQueue.size()) * g_warmPerConfig;
++  g_warmNext = 0;
++  progress(g_warmTotal, g_warmTotal, user); // queued: the game does not wait for them
++  g_pipelineLayoutKey = g_warmScene.key;
++}
++
++void web_pipeline_warm_step(uint32_t window, uint32_t* done, uint32_t* failed, uint32_t* total) {
++  while (g_warmNext < g_warmTotal && g_warmInFlight.load(std::memory_order_relaxed) < window) {
++    const auto& pipeline = g_warmQueue[g_warmNext / g_warmPerConfig];
++    const auto& layout = g_warmNext % g_warmPerConfig != 0 ? g_warmOffscreen : g_warmScene;
++    ++g_warmNext;
+     std::visit(
+         [&](const auto& config) {
+-          resolve_pipeline(pipeline.type, config, scene, PipelinePriority::Blocking);
+-          if (perConfig == 2) {
+-            resolve_pipeline(pipeline.type, config, offscreen, PipelinePriority::Blocking);
++          using Config = std::decay_t<decltype(config)>;
++          if constexpr (std::is_same_v<Config, gx::PipelineConfig> || std::is_same_v<Config, clear::PipelineConfig>) {
++            const auto runtimeKey = xxh3_hash(layout.key, xxh3_hash(config, static_cast<HashType>(pipeline.type)));
++            {
++              std::lock_guard lock{g_pipelineMutex};
++              if (g_pipelines.contains(runtimeKey)) {
++                ++g_warmSkipped; // the game made it already
++                return;
++              }
++            }
++            g_webWarmAsync = true;
++            (void)create_pipeline(config, layout);
++            g_webWarmAsync = false;
++          } else {
++            ++g_warmSkipped;
+           }
+         },
+         pipeline.config);
+-    done += perConfig;
+-    progress(done, total, user);
+   }
+-  g_pipelineLayoutKey = scene.key;
++  *done = g_warmDone.load(std::memory_order_relaxed) + g_warmSkipped;
++  *failed = g_warmFailed.load(std::memory_order_relaxed);
++  *total = g_warmNext < g_warmTotal ? g_warmTotal : *done + g_warmInFlight.load(std::memory_order_relaxed);
+ }
+ 
+ } // namespace aurora::gfx
+@@ -1395,6 +1447,9 @@
+ extern "C" uint32_t aurora_pipeline_cache_import(const uint8_t* data, size_t size, uint32_t* rejected) {
+   return aurora::gfx::web_pipeline_cache_import(data, size, rejected);
+ }
++extern "C" void aurora_pipeline_warm_step(uint32_t window, uint32_t* done, uint32_t* failed, uint32_t* total) {
++  aurora::gfx::web_pipeline_warm_step(window, done, failed, total);
++}
+ extern "C" void aurora_pipeline_cache_prebuild(void (*progress)(uint32_t done, uint32_t total, void* user), void* user) {
+   aurora::gfx::web_pipeline_cache_prebuild(progress, user);
+ }
+--- a/lib/gfx/pipeline_cache.hpp
++++ b/lib/gfx/pipeline_cache.hpp
+@@ -31,6 +31,11 @@
+   }
+ };
+ 
++// Web (patch 0032): set while the render thread warms WebGPU's compiler with a known pipeline. The builders then ask
++// WebGPU for that pipeline asynchronously (web_warm_async) and return none.
++extern bool g_webWarmAsync;
++void web_warm_async(const wgpu::RenderPipelineDescriptor& descriptor);
++
+ void initialize_pipeline_cache();
+ void shutdown_pipeline_cache();
+ void begin_pipeline_frame();
+--- a/lib/gx/gx.cpp
++++ b/lib/gx/gx.cpp
+@@ -9,6 +9,7 @@
+ #include "../gfx/resources.hpp"
+ #include "../gfx/recording.hpp"
+ #include "../gfx/resource_cache.hpp"
++#include "../gfx/pipeline_cache.hpp"
+ 
+ #include <aurora/guest_memory.h>
+ 
+@@ -377,6 +378,10 @@
+       .multisample = wgpu::MultisampleState{.count = layout.sampleCount},
+       .fragment = &fragmentState,
+   };
++  if (gfx::g_webWarmAsync) {
++    gfx::web_warm_async(descriptor);
++    return {};
++  }
+   return g_device.CreateRenderPipeline(&descriptor);
+ }
+ 
+--- a/lib/gx/pipeline.cpp
++++ b/lib/gx/pipeline.cpp
+@@ -44,7 +44,7 @@
+       alpha.colorUpdate = false;
+       alpha.depthUpdate = false;
+       pipeline.prepass = create(alpha, "alpha");
+-      if (!pipeline.prepass) {
++      if (!pipeline.prepass && !gfx::g_webWarmAsync) { // warming (patch 0032): no pipeline comes back, go on
+         return {};
+       }
+       options.alphaUpdate = false;

@@ -15,6 +15,9 @@ int smg_bridge_start(int headless);
    before it returns; their progress {phase 0 none / 1 building / 2 done, done, total, rejected} in shared memory; and
    the blob of the pipelines known now, for the page to keep. */
 void smg_bridge_set_pipeline_cache(const uint8_t* data, size_t size);
+/* The page's «Gráficos»: the EFB's internal resolution (a multiple of the game's, 0.5 to 4) and the multisampling (1
+   or 4); before smg_bridge_start */
+void smg_bridge_set_graphics(float scale, uint32_t msaa);
 uint32_t* smg_bridge_preload_progress(void);
 uint32_t smg_bridge_pipeline_cache_count(void);
 void smg_bridge_pipeline_cache_export(const uint8_t** data, size_t* size);

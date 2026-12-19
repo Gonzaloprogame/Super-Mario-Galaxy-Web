@@ -1041,3 +1041,18 @@ partes: que el renderizador no falle en ningún escenario (esto se comprueba aqu
   disco: 44 de 44 paradas en 46,8 min (GPU emulada), 1435 shaders, partida intacta, y el arranque siguiente los compila
   todos en 364 ms. `browser_smoke` 82/82.
 
+### Bloque 31: pantalla, gráficos y shaders de fondo (2026-12-19)
+
+El usuario, ya jugando a unos 50–60 fps en su PC: «toca mejorar la optimización, añadir el widescreen, añadir modos de
+gráficos en ajustes y mejorar la estabilidad». Antes, su registro: la precarga de 1501 shaders retuvo el primer
+fotograma 301 s en Edge/Windows (la barra parada en «14 de 1501»).
+- **«Pantalla» 16:9** (`docs/MOTOR_WEB.md`, «Pantalla y gráficos»): el host responde 16:9 a `SCGetAspectRatio` y el
+  juego dibuja para tele ancha; la página estira la imagen. Comprobado con el disco en el jardín.
+- **«Gráficos»**: Rendimiento ×0,75, Original ×1, Alta ×2, Ultra ×3 (parche 0031). MSAA ×4 probado y retirado: 944
+  fotogramas dibujados, 0 en la página.
+- **Shaders de fondo** (parche 0032): la lista guardada ya no bloquea el arranque; se compila con
+  `createRenderPipelineAsync`, 8 a la vez, mientras se juega. En el contenedor, igual de rápido al entrar en las
+  galaxias que la precarga antigua y sin espera inicial. Falta comprobarlo en el PC del usuario.
+- `galaxy_tour.mjs`: `--aspect`, `--graphics`, `--pipelines-in`, `--pipelines-out`.
+- Pruebas: `browser_smoke` 86/86 (nuevas: pantalla 16:9 y gráficos), i18n.
+

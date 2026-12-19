@@ -90,6 +90,8 @@ async function run(url, pak, timeoutMs, mode = 'diagnostic', contextOptions = {}
     await page.setInputFiles('#pak', pak);
     await page.selectOption('#mode', mode);
     if (options.language !== undefined) await page.selectOption('#language', String(options.language));
+    if (options.aspect !== undefined) await page.selectOption('#aspect', options.aspect);
+    if (options.graphics !== undefined) await page.selectOption('#graphics', options.graphics);
     await page.fill('#seconds', '2');
     await page.click(options.click || '#run');
     // A run that never ends is a result too: its state stays 'running'
@@ -543,6 +545,37 @@ await withServer('isolated', async (url) => {
           `gira de prueba: el host lee paradas, eventos y ajustes ("${summary}")`);
     check(/unknown setting 'bogus=1'/.test(t.log) && /unknown test event 'dance@10' at AstroGalaxy/.test(t.log),
           'gira de prueba: un ajuste o un evento desconocido se dice en el registro');
+  }
+
+  // «Pantalla» (web/shell/app.js): 16:9 reaches the host as the console's television (SCGetAspectRatio), the page
+  // shows the picture at 16:9, and the choice is remembered; 4:3 by default
+  {
+    const plain = await run(url, join(fixtures, 'fixture_emptydol.pak'), 120000);
+    check(/\[host\] television: 4:3/.test(plain.log), 'pantalla: 4:3 por defecto');
+    const wide = await run(url, join(fixtures, 'fixture_emptydol.pak'), 120000, 'diagnostic', {}, {
+      aspect: '16:9',
+      after: async (page) => {
+        const css = await page.evaluate(() => getComputedStyle(document.getElementById('screen')).aspectRatio);
+        await page.reload();
+        return { css, kept: await page.evaluate(() => document.getElementById('aspect').value) };
+      },
+    });
+    check(/\[host\] television: 16:9 \(widescreen\)/.test(wide.log) && /16 \/ 9/.test(wide.after.css) && wide.after.kept === '16:9',
+          `pantalla 16:9: llega al host, la imagen va a 16:9 y se recuerda (${JSON.stringify(wide.after)})`);
+  }
+
+  // «Gráficos» (web/shell/app.js, GRAPHICS_MODES): the mode reaches Aurora (web/host/aurora_bridge.cpp: the internal
+  // resolution, Aurora patch 0031), Original by default, and the choice is remembered. Ultra stays without multisampling
+  // (with it no frame reached the page).
+  {
+    const plain = await run(url, join(fixtures, 'fixture_emptydol.pak'), 180000, 'graphics');
+    check(/\[bridge\] graphics: internal resolution x1\.00, multisampling x1/.test(plain.log), 'gráficos: Original por defecto (resolución ×1)');
+    const ultra = await run(url, join(fixtures, 'fixture_emptydol.pak'), 180000, 'graphics', {}, {
+      graphics: 'ultra',
+      after: async (page) => { await page.reload(); return page.evaluate(() => document.getElementById('graphics').value); },
+    });
+    check(/\[bridge\] graphics: internal resolution x3\.00, multisampling x1/.test(ultra.log) && ultra.after === 'ultra',
+          `gráficos: Ultra llega a Aurora (×3, sin multimuestreo) y se recuerda (${ultra.after})`);
   }
 
   // «Preparar todos los shaders» (web/shell/app.js, WARMUP_STOPS): the engine with graphics, whatever the mode chosen,

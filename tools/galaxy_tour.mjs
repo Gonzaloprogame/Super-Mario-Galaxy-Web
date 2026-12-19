@@ -7,7 +7,8 @@
 // It does not say that a stage is playable: only that it loaded and drew without stopping. Playing it is a person's
 // job. The screenshots are the game's images: they stay in the output folder, which must not be committed or shared.
 //
-//   node tools/galaxy_tour.mjs --disc <your .rvz> --stages <file> --out <folder> [--nand <file>] [--frames 900]
+//   node tools/galaxy_tour.mjs --disc <your .rvz> --stages <file> --out <folder> [--nand <file>] [--frames 900] [--aspect 16:9] [--graphics high]
+//   [--pipelines-in <file>] [--pipelines-out <file>]
 //        [--hang 180] [--port 18790] [--site build/site] [--mode graphics|diagnostic] [--debug-port N]
 // --debug-port: Chromium's remote debugging port, for a profiler during a hang (scratchpad tools, not here).
 // --play-from-scene <Stage>: with --play, the presses start only when the game enters that scene.
@@ -114,6 +115,12 @@ try {
   const tour = encodeURIComponent(stops.join(','));
   await page.goto(`http://127.0.0.1:${port}/?tour=${tour}&tourframes=${frames}`);
   await page.waitForFunction(() => document.body.dataset.state === 'ready', null, { timeout: 30000 });
+  // --pipelines-in <file>: the shaders list the page keeps (RMGE01.pipelines), given before the start;
+  // --pipelines-out <file>: the list as the page kept it at the end (both: Aurora patches 0026 and 0032)
+  if (args['pipelines-in']) {
+    const list = Array.from(readFileSync(args['pipelines-in']));
+    await page.evaluate(async (b) => nandStore.put('RMGE01.pipelines', new Uint8Array(b)), list);
+  }
   if (args.nand) {
     const bytes = Array.from(readFileSync(args.nand));
     await page.evaluate(async (b) => nandStore.put('RMGE01', new Uint8Array(b)), bytes);
@@ -121,6 +128,8 @@ try {
   await page.setInputFiles('#pak', args.disc);
   await page.selectOption('#mode', args.mode || 'graphics');
   await page.selectOption('#language', '4');
+  if (args.aspect) await page.selectOption('#aspect', args.aspect); // «Pantalla»: 4:3 or 16:9
+  if (args.graphics) await page.selectOption('#graphics', args.graphics); // «Gráficos»: performance … ultra
   // The diagnostic mode needs a length: the tour's frames at 60 a second, twice over (for the loads), and at least an
   // hour (a fixed hour ended a long tour of the 44 stages at its 38th)
   const diagnosticSeconds = Math.max(3600, Math.ceil((stops.length * frames * 2) / 60));
@@ -307,6 +316,11 @@ try {
     } else {
       console.log('sin partida que guardar');
     }
+  }
+  if (args['pipelines-out']) {
+    const list = await page.evaluate(async () => Array.from(await nandStore.get('RMGE01.pipelines') || [])).catch(() => []);
+    writeFileSync(args['pipelines-out'], Buffer.from(list));
+    console.log(`lista de shaders en ${args['pipelines-out']} (${list.length} bytes)`);
   }
 } finally {
   writeFileSync(join(args.out, 'browser.log'), browserLog.join('\n'));

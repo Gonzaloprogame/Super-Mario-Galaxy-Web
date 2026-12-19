@@ -1030,9 +1030,17 @@ static void choose_language(int asked) {
             names[sLanguage]);
 }
 
+/* The television's shape the console's settings give (SCGetAspectRatio): 4:3, or 16:9 when the page asks for it
+   (argument 9, "wide"). With 16:9 the game draws for a wide television, as on the console: the same 640-pixel picture,
+   which the page shows stretched to 16:9 (web/shell/app.js, the option «Pantalla»). */
+static uint32_t sAspectWide;
+
 static uint32_t svc_sc_get(void* user, uint32_t item) {
     if (item == NEBULA_SC_LANGUAGE) {
         return sLanguage;
+    }
+    if (item == NEBULA_SC_ASPECT_RATIO) {
+        return sAspectWide;
     }
     return sDefaultScGet(user, item);
 }
@@ -1346,6 +1354,8 @@ int main(int argc, char** argv) {
     }
     open_pak(argv[1]);
     choose_language(argc > 3 ? atoi(argv[3]) : -1);
+    sAspectWide = argc > 9 && strcmp(argv[9], "wide") == 0 ? 1u : 0u;
+    fprintf(stderr, "[host] television: %s\n", sAspectWide ? "16:9 (widescreen)" : "4:3");
 
     static NebulaHostServices services;
     smg_host_default_services(&services);
@@ -1458,6 +1468,20 @@ int main(int argc, char** argv) {
         if (file != NULL) {
             fclose(file);
         }
+    }
+    /* The page's «Gráficos» (argument 10, "scale=S,msaa=M"): the internal resolution and the multisampling */
+    if (argc > 10 && argv[10][0] != '\0') {
+        float scale = 1.0f;
+        unsigned msaa = 1;
+        const char* s = strstr(argv[10], "scale=");
+        const char* m = strstr(argv[10], "msaa=");
+        if (s != NULL) {
+            scale = (float)atof(s + 6);
+        }
+        if (m != NULL) {
+            msaa = (unsigned)atoi(m + 5);
+        }
+        smg_bridge_set_graphics(scale, msaa);
     }
 #if defined(__EMSCRIPTEN__)
     EM_ASM(

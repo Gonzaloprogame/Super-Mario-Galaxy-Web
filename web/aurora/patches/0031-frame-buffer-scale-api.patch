@@ -1,0 +1,23 @@
+--- a/include/aurora/aurora.h
++++ b/include/aurora/aurora.h
+@@ -206,6 +206,9 @@
+ /** Replaces the primary surface. NULL detaches to headless. */
+ bool aurora_set_surface(const AuroraSurfaceDesc* desc);
+ void aurora_set_surface_size(uint32_t width, uint32_t height, float scale);
++/** The EFB's internal resolution, a multiple of the game's (web patch 0031): 0 or 1 native, 2 twice, 0.75 below.
++    Applied at the next frame. */
++void aurora_set_frame_buffer_scale(float scale);
+ 
+ AuroraBackend aurora_get_backend();
+ const AuroraBackend* aurora_get_available_backends(size_t* count);
+--- a/lib/aurora.cpp
++++ b/lib/aurora.cpp
+@@ -364,6 +364,8 @@
+ SDL_Window* aurora_get_window() { return aurora::window::get_sdl_window(); }
+ AuroraWindowSize aurora_get_window_size() { return aurora::window::get_window_size(); }
+ 
++void aurora_set_frame_buffer_scale(float scale) { aurora::window::set_frame_buffer_scale(scale); }
++
+ void aurora_set_surface_size(uint32_t width, uint32_t height, float scale) {
+ #ifdef AURORA_ENABLE_GX
+   if (aurora::window::surface_type() == AURORA_SURFACE_SDL_MANAGED) {

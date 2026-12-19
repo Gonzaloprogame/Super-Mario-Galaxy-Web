@@ -555,6 +555,12 @@ const WARMUP_STOPS = [
   'CubeBubbleExLv2Galaxy', 'TamakoroExLv2Galaxy', 'SurfingLv2Galaxy', 'PeachCastleFinalGalaxy',
 ].map((stage) => `${stage}:1`);
 const WARMUP_FRAMES = 300;
+const GRAPHICS_MODES = {
+  performance: 'scale=0.75,msaa=1',
+  original: 'scale=1,msaa=1',
+  high: 'scale=2,msaa=1',
+  ultra: 'scale=3,msaa=1', // 3x: its own edge smoothing (multisampling shows no frames yet: aurora_bridge.cpp)
+};
 globalThis.smgWarmupStops = WARMUP_STOPS.length;
 
 async function start({ warmup = false } = {}) {
@@ -860,7 +866,12 @@ async function start({ warmup = false } = {}) {
   // ?tour=Stage:scenario,...&tourframes=N: the galaxy tour (web/host/headless_host.c), every N scene frames
   const tour = warmup ? [...WARMUP_STOPS, 'warmup=1'].join(',') : new URLSearchParams(location.search).get('tour') || '';
   const tourFrames = warmup ? WARMUP_FRAMES : Number(new URLSearchParams(location.search).get('tourframes')) || 0;
-  worker.postMessage({ file, seconds, language: Number($('language').value), label: engine.label, nand, debug, hangtest,
+  // «Pantalla» 16:9: the game draws for a wide television (web/host/headless_host.c, sAspectWide) and the page shows
+  // its picture stretched to 16:9, as that television does. Read by the game at its start: it follows this run.
+  const wide = $('aspect').value === '16:9';
+  const graphics = GRAPHICS_MODES[$('graphics').value] || GRAPHICS_MODES.original;
+  document.documentElement.style.setProperty('--screen-aspect', wide ? '16 / 9' : '4 / 3');
+  worker.postMessage({ file, seconds, language: Number($('language').value), label: engine.label, nand, debug, hangtest, wide, graphics,
                        tour, tourFrames, pipelines });
   loading.start(engine.label, !!pipelines, pendingKey);
 }
@@ -875,6 +886,20 @@ if (missing.length) {
   document.body.dataset.state = 'ready';
 }
 $('run').addEventListener('click', () => start());
+// «Gráficos»: the internal resolution (a multiple of the game's 640x456: below for slow phones, above for a sharper
+// picture) and the multisampling (Aurora patch 0031; web/host/aurora_bridge.cpp, smg_bridge_set_graphics). Remembered.
+try {
+  const kept = localStorage.getItem('smg-graficos');
+  if (kept && GRAPHICS_MODES[kept]) $('graphics').value = kept;
+} catch { /* no storage */ }
+$('graphics').addEventListener('change', () => {
+  try { localStorage.setItem('smg-graficos', $('graphics').value); } catch { /* no storage */ }
+});
+// «Pantalla» is remembered in this browser
+try { if (localStorage.getItem('smg-pantalla') === '16:9') $('aspect').value = '16:9'; } catch { /* no storage */ }
+$('aspect').addEventListener('change', () => {
+  try { localStorage.setItem('smg-pantalla', $('aspect').value); } catch { /* no storage */ }
+});
 $('warmup').addEventListener('click', () => start({ warmup: true }));
 
 // The page's own controls: the volume (the AudioWorklet's gain), full screen for the screen and its controls, and

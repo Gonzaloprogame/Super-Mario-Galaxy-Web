@@ -486,6 +486,33 @@ La primera pasada dio un fallo de la propia prueba: comparaba el estado en espa�
 estaba en inglés (el texto en inglés era el correcto). Corregido (la prueba fija el idioma), sin repetir la hora de
 gira.
 
+### Shaders guardados, compilados en segundo plano (parche 0032, 2026-12-19)
+
+En el PC del usuario (Edge, Windows) la precarga de la lista entera (1501) retuvo el primer fotograma **301 s**: crear
+cada *pipeline* cuesta menos de 1 ms en el hilo de render, pero el navegador los compila uno detrás de otro en el hilo
+del proceso de la GPU, y el primer fotograma espera a todos. La barra se quedó en «14 de 1501» porque contaba los
+encargados, no los compilados. Después, el juego fue a 60 fps sin crear ningún shader nuevo.
+
+Ahora la pantalla de carga solo pone la lista en cola, y el juego arranca. Al empezar cada fotograma, el hilo de render
+pide al navegador unos pocos más (8 a la vez como mucho) con `createRenderPipelineAsync`, en el orden en que el juego
+los usó: el navegador puede compilarlos fuera de ese hilo y en paralelo. Los que devuelve se guardan, y así el
+navegador los mantiene en su caché: cuando el juego pide uno de ellos, crearlo es inmediato. Si el juego necesita uno
+antes de su turno, se crea como siempre y su turno se salta. Al acabar, el registro dice
+`pipelines kept from earlier sessions: N compiled in the background in X ms (F failed)`.
+
+**Comprobado** en el contenedor con el disco (gira jardín → HeavenlyBeachGalaxy:2 → BattleShipGalaxy:2, 600
+fotogramas cada parada; la lista, de 274 *pipelines*, sale de la gira A):
+
+| Gira | Antes del juego | Carga de HeavenlyBeach | Carga de BattleShip |
+|---|---|---|---|
+| A, sin lista | — | 16,3 s (disco en frío: 5,3 s de lecturas) | 12,0 s |
+| B, lista compilada de fondo (0032) | 0 ms; los 274, de fondo en 24 s, 0 fallos | 9,0 s | 7,8 s |
+| C, precarga antigua (bloqueante) | 243 ms | 9,1 s | 7,2 s |
+
+B y C quedan igual al entrar en las galaxias, y B no hace esperar al primer fotograma. Las tres sin errores del
+renderizador. Aquí la GPU emulada compila deprisa (C solo esperó 243 ms); lo que este cambio arregla, los 301 s del PC
+del usuario, falta comprobarlo allí.
+
 ## Gira de galaxias (2026-11-02)
 
 `?tour=Galaxia:misión,Galaxia:misión,…&tourframes=N` hace que el host cambie de galaxia cada N fotogramas de escena
@@ -625,6 +652,31 @@ reutiliza mientras la vista sea la misma.
   el teléfono.**
 
 **Partidas guardadas:** la página guarda la NAND en IndexedDB, por disco, y se la devuelve al motor al arrancar.
+## Pantalla y gráficos (2026-12-19)
+
+**«Pantalla» 16:9 (panorámica).** El juego ya sabe dibujar para una tele ancha: lo decide con el ajuste de la consola
+(`SCGetAspectRatio`). Con 16:9 el host le responde «tele 16:9» (`headless_host.c`, `sAspectWide`; argumento 9) y el
+juego abre su cámara y ajusta su HUD como en la consola; la imagen sigue siendo de 640 píxeles de ancho, y la página la
+muestra estirada a 16:9 (`--screen-aspect`), como hace la tele. Lo lee el juego al arrancar: vale para esa partida.
+Comprobado con el disco en el jardín (`galaxy_tour.mjs --aspect 16:9`): el registro dice `television: 16:9`, carga y
+dibuja, y la imagen enseña más escenario a los lados.
+
+**«Gráficos».** La resolución interna, un múltiplo de la del juego (parche de Aurora 0031,
+`aurora_set_frame_buffer_scale`; `aurora_bridge.cpp`, `smg_bridge_set_graphics`; argumento 10):
+
+| Modo | Resolución interna | Para qué |
+|---|---|---|
+| Rendimiento | ×0,75 | móviles lentos |
+| Original (por defecto) | ×1 | como la consola |
+| Alta | ×2 | más nitidez en PC |
+| Ultra | ×3 | aún más; también suaviza los bordes |
+
+Comprobado con el disco en el jardín (600 fotogramas por modo): los cuatro cargan y dibujan, sin errores del
+renderizador; Ultra, 1012 fotogramas mostrados. En la GPU emulada, ×2 y ×3 van más lentos, como es de esperar.
+
+El multimuestreo (MSAA ×4) se probó y **no se ofrece**: con él el juego dibujó 944 fotogramas en el jardín y ninguno
+llegó a la página (el camino de las copias de pantalla a la memoria compartida los pierde). El puente lo deja en 1.
+
 ## Controles
 
 El juego ve un Wiimote con Nunchuk. La página escribe el estado de los controles directamente en la memoria compartida
